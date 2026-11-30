@@ -1,0 +1,60 @@
+import type { PriceBand } from "@/lib/types";
+
+const PRICES: { id: PriceBand; label: string }[] = [
+  { id: "all", label: "不限价格" },
+  { id: "none", label: "未标价" },
+  { id: "low", label: "30万以下" },
+  { id: "mid", label: "30–60万" },
+  { id: "high", label: "60万以上" },
+];
+
+export function FilterToolbar({
+  favOnly,
+  priceBand,
+  filtering,
+  status,
+  onView,
+  onPrice,
+  onClear,
+}: {
+  favOnly: boolean;
+  priceBand: PriceBand;
+  filtering: boolean;
+  status: string;
+  onView: (fav: boolean) => void;
+  onPrice: (band: PriceBand) => void;
+  onClear: () => void;
+}) {
+  return (
+    <div className="toolbar">
+      <div className="view-switch" id="viewSwitch">
+        <button type="button" data-view="all" className={!favOnly ? "active" : ""} onClick={() => onView(false)}>
+          全部
+        </button>
+        <button type="button" data-view="fav" className={favOnly ? "active" : ""} onClick={() => onView(!favOnly)}>
+          收藏
+        </button>
+      </div>
+      <div className="price-switch" id="priceSwitch">
+        {PRICES.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            data-price={item.id}
+            className={priceBand === item.id ? "active" : ""}
+            onClick={() => onPrice(priceBand === item.id && item.id !== "all" ? "all" : item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <button type="button" id="clearFilters" hidden={!filtering} onClick={onClear}>
+        清除筛选
+      </button>
+      <div className="hint" id="status">
+        {status}
+      </div>
+      <span className="sort-hint">同枪方案按价格从高到低</span>
+    </div>
+  );
+}
