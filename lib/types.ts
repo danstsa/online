@@ -53,6 +53,12 @@ export type RemovalEntry = {
   item: Plan;
 };
 
+export type TrashEntry = {
+  item: Plan;
+  deletedAt: number;
+  index: number;
+};
+
 export type Snapshot = {
   items: Plan[];
   gunFavorites: GunFavorites;

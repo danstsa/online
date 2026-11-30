@@ -25,6 +25,7 @@ export function PlanCard({
   onCopy,
   onCommitNote,
   onCommitPrice,
+  onHover,
 }: {
   item: Plan;
   accent: string;
@@ -36,6 +37,7 @@ export function PlanCard({
   onCopy: (id: string) => Promise<boolean>;
   onCommitNote: (id: string, value: string) => void;
   onCommitPrice: (id: string, value: string) => void;
+  onHover: (id: string | null) => void;
 }) {
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteValue, setNoteValue] = useState(item.note || "");
@@ -62,7 +64,13 @@ export function PlanCard({
   }, [priceOpen]);
 
   return (
-    <article className={`card${highlighted ? " is-new" : ""}`} data-id={item.id} style={{ ["--accent" as string]: accent }}>
+    <article
+      className={`card${highlighted ? " is-new" : ""}`}
+      data-id={item.id}
+      style={{ ["--accent" as string]: accent }}
+      onPointerEnter={() => onHover(item.id)}
+      onPointerLeave={() => onHover(null)}
+    >
       <div className="card-top">
         <button
           type="button"

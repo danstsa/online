@@ -16,6 +16,7 @@ export function GunBoard({
   onCopy,
   onCommitNote,
   onCommitPrice,
+  onHover,
 }: {
   groups: { key: string; type: string; name: string; list: Plan[] }[];
   gunFavs: Record<string, boolean>;
@@ -31,6 +32,7 @@ export function GunBoard({
   onCopy: (id: string) => Promise<boolean>;
   onCommitNote: (id: string, value: string) => void;
   onCommitPrice: (id: string, value: string) => void;
+  onHover: (id: string | null) => void;
 }) {
   return (
     <div id="board">
@@ -58,6 +60,7 @@ export function GunBoard({
             onCopy={onCopy}
             onCommitNote={onCommitNote}
             onCommitPrice={onCommitPrice}
+            onHover={onHover}
           />
         ))
       )}

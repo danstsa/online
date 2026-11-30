@@ -19,6 +19,7 @@ export function GunBlock({
   onCopy,
   onCommitNote,
   onCommitPrice,
+  onHover,
 }: {
   name: string;
   type: string;
@@ -35,6 +36,7 @@ export function GunBlock({
   onCopy: (id: string) => Promise<boolean>;
   onCommitNote: (id: string, value: string) => void;
   onCommitPrice: (id: string, value: string) => void;
+  onHover: (id: string | null) => void;
 }) {
   const accent = TYPE_COLOR[type] || TYPE_COLOR.other;
   return (
@@ -77,6 +79,7 @@ export function GunBlock({
             onCopy={onCopy}
             onCommitNote={onCommitNote}
             onCommitPrice={onCommitPrice}
+            onHover={onHover}
           />
         ))}
       </div>

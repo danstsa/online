@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { APP_BUILD, GUN_FAV_KEY, STORAGE_KEY, TYPE_NAME, TYPE_OVERRIDE_KEY } from "@/lib/catalog";
+import { APP_BUILD, GUN_FAV_KEY, STORAGE_KEY, TRASH_KEY, TYPE_NAME, TYPE_OVERRIDE_KEY } from "@/lib/catalog";
 import {
   backupPayload,
   classifyPaste,
@@ -19,7 +19,8 @@ import { normalizePrice } from "@/lib/prices";
 import { cloneSnapshot, removalEntries, restoreFromBackup } from "@/lib/restore";
 import { decodeShare, encodeShare, partialShareFile, shareTooLong } from "@/lib/share";
 import { backupIsDue, bootFromStorage, markBackedUp, snoozeBackup, writeJson, writePlans } from "@/lib/storage";
-import type { BackupFile, GunFavorites, Plan, PriceBand, RemovalEntry, Snapshot, TypeOverrides, ViewState } from "@/lib/types";
+import { dropTrash, freshTrash, readTrash, stashPlans, writeTrash } from "@/lib/trash";
+import type { BackupFile, GunFavorites, Plan, PriceBand, RemovalEntry, Snapshot, TrashEntry, TypeOverrides, ViewState } from "@/lib/types";
 import { CategoryAside } from "./category-aside";
 import { CompareModal } from "./compare-modal";
 import { ConfirmModal } from "./confirm-modal";
@@ -29,6 +30,7 @@ import { GunBoard } from "./gun-board";
 import { HeaderBar } from "./header-bar";
 import { QuickAdd } from "./quick-add";
 import { ToastBar } from "./toast-bar";
+import { TrashBoard } from "./trash-board";
 
 const EMPTY_PLANS: Plan[] = [];
 
@@ -36,7 +38,21 @@ type UndoState = {
   batch: RemovalEntry[] | null;
   snapshot: Snapshot | null;
   added: string[] | null;
+  restored: TrashEntry[] | null;
 };
+
+const emptyUndo = (): UndoState => ({ batch: null, snapshot: null, added: null, restored: null });
+
+type RedoState =
+  | { kind: "stash"; entries: TrashEntry[] }
+  | { kind: "insert"; entries: RemovalEntry[] }
+  | { kind: "snapshot"; snapshot: Snapshot }
+  | { kind: "restore"; entries: TrashEntry[] };
+
+function mergeTrashEntries(current: TrashEntry[], incoming: TrashEntry[]) {
+  const map = new Map(incoming.map((entry) => [entry.item.id, { ...entry, item: { ...entry.item } }]));
+  return [...map.values(), ...current.filter((entry) => !map.has(entry.item.id))];
+}
 
 type ConfirmState = {
   title: string;
@@ -76,6 +92,8 @@ export function GunWorkbench() {
   const [queryInput, setQueryInput] = useState("");
   const [favOnly, setFavOnly] = useState(false);
   const [priceBand, setPriceBand] = useState<PriceBand>("all");
+  const [trash, setTrash] = useState<TrashEntry[]>(() => (typeof window === "undefined" ? [] : readTrash(localStorage)));
+  const [trashOpen, setTrashOpen] = useState(false);
   const [unsaved, setUnsaved] = useState(boot.unsaved);
   const [stale, setStale] = useState(false);
   const [updateReady, setUpdateReady] = useState(false);
@@ -100,7 +118,12 @@ export function GunWorkbench() {
   const viewRef = useRef<ViewState>({ category, query, favOnly, priceBand });
   const staleRef = useRef(stale);
   const unsavedRef = useRef(unsaved);
-  const undoRef = useRef<UndoState>({ batch: null, snapshot: null, added: null });
+  const undoRef = useRef<UndoState>({ batch: null, snapshot: null, added: null, restored: null });
+  const redoRef = useRef<RedoState | null>(null);
+  const trashRef = useRef(trash);
+  const hoverRef = useRef<string | null>(null);
+  const trashOpenRef = useRef(false);
+  const askDeleteRef = useRef<(id: string) => void>(() => {});
   const toastTimer = useRef(0);
   const searchTimer = useRef(0);
   const focusTimer = useRef(0);
@@ -114,19 +137,24 @@ export function GunWorkbench() {
   const compareRef = useRef(compare);
   const editingRef = useRef(editingId);
   const undoActionRef = useRef<() => void>(() => {});
+  const redoActionRef = useRef<() => void>(() => {});
+  const exportActionRef = useRef<() => void>(() => {});
+  const pasteActionRef = useRef<() => void>(() => {});
+  const copyActionRef = useRef<(id: string) => void>(() => {});
   const toastActionRef = useRef<(text: string, undo?: boolean) => void>(() => {});
 
-  const showToast = (text: string, undo = false) => {
-    if (!undo) undoRef.current = { batch: null, snapshot: null, added: null };
+  const showToast = (text: string, undo = false, keepUndo = false) => {
+    if (!undo && !keepUndo) undoRef.current = { batch: null, snapshot: null, added: null, restored: null };
     setToast({ text, undo });
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => {
       setToast(null);
-      if (undo) undoRef.current = { batch: null, snapshot: null, added: null };
+      if (undo) undoRef.current = { batch: null, snapshot: null, added: null, restored: null };
     }, undo ? 6000 : 2200);
   };
 
   const persistItems = (next: Plan[]) => {
+    redoRef.current = null;
     if (staleRef.current) {
       showToast("其他标签页已改过数据，请先刷新，避免覆盖");
       return false;
@@ -145,6 +173,7 @@ export function GunWorkbench() {
   };
 
   const persistFavs = (next: GunFavorites, silent = false) => {
+    redoRef.current = null;
     favRef.current = next;
     setGunFavs(next);
     if (staleRef.current) {
@@ -160,6 +189,7 @@ export function GunWorkbench() {
   };
 
   const persistTypes = (next: TypeOverrides, silent = false) => {
+    redoRef.current = null;
     typeRef.current = next;
     setTypeOverrides(next);
     if (staleRef.current) {
@@ -205,7 +235,7 @@ export function GunWorkbench() {
       setSummary(line);
       text += `。${line}`;
     }
-    if (message.undo) undoRef.current = { batch: null, snapshot: null, added: result.ids.slice() };
+    if (message.undo) undoRef.current = { batch: null, snapshot: null, added: result.ids.slice(), restored: null };
     showToast(text, message.undo);
   };
 
@@ -262,7 +292,7 @@ export function GunWorkbench() {
       /* 与旧页一样，记不住备份时间也不中断恢复 */
     }
     setBackupClock((value) => value + 1);
-    undoRef.current = { batch: null, snapshot, added: null };
+    undoRef.current = { batch: null, snapshot, added: null, restored: null };
     const line = formatSummary(restored.items, restored.gunFavorites);
     setSummary(line);
     const base = saved ? `已恢复 ${restored.items.length} 套方案` : `已恢复 ${restored.items.length} 套，但还没保存到本机`;
@@ -391,41 +421,135 @@ export function GunWorkbench() {
     showToast(label || "已复制分享码");
   };
 
+  const persistTrash = (next: TrashEntry[]) => {
+    redoRef.current = null;
+    trashRef.current = next;
+    setTrash(next);
+    if (staleRef.current) {
+      showToast("其他标签页已改过数据，请先刷新，避免覆盖");
+      return false;
+    }
+    const ok = writeTrash(localStorage, next);
+    if (!ok) showToast("回收站没能保存到本机");
+    return ok;
+  };
+
+  const applySnapshot = (snap: Snapshot) => {
+    const next = cloneSnapshot(snap.items, snap.gunFavorites, snap.typeOverrides);
+    itemsRef.current = next.items;
+    setItems(next.items);
+    persistItems(next.items);
+    persistFavs(next.gunFavorites, true);
+    persistTypes(next.typeOverrides, true);
+  };
+
   const undo = () => {
     const current = undoRef.current;
     window.clearTimeout(toastTimer.current);
+    if (current.restored?.length) {
+      const entries = current.restored.map((entry) => ({ ...entry, item: { ...entry.item } }));
+      const ids = new Set(entries.map((entry) => entry.item.id));
+      undoRef.current = emptyUndo();
+      commitItems(itemsRef.current.filter((item) => !ids.has(item.id)));
+      persistTrash(mergeTrashEntries(trashRef.current, entries));
+      redoRef.current = { kind: "restore", entries };
+      setTrashOpen(true);
+      setToast(null);
+      showToast(`已撤回 ${entries.length} 条恢复`);
+      return;
+    }
     if (current.added?.length) {
+      const entries = removalEntries(itemsRef.current, current.added);
       const ids = new Set(current.added);
-      const count = current.added.length;
-      undoRef.current = { batch: null, snapshot: null, added: null };
+      undoRef.current = emptyUndo();
       if (editingRef.current && ids.has(editingRef.current)) setEditingId(null);
       commitItems(itemsRef.current.filter((item) => !ids.has(item.id)));
+      redoRef.current = { kind: "insert", entries };
       setToast(null);
-      showToast(`已撤回 ${count} 条新增`);
+      showToast(`已撤回 ${entries.length} 条新增`);
       return;
     }
     if (current.snapshot) {
-      const snap = current.snapshot;
-      undoRef.current = { batch: null, snapshot: null, added: null };
-      itemsRef.current = snap.items;
-      setItems(snap.items);
-      persistItems(snap.items);
-      persistFavs(snap.gunFavorites, true);
-      persistTypes(snap.typeOverrides, true);
+      const after = cloneSnapshot(itemsRef.current, favRef.current, typeRef.current);
+      undoRef.current = emptyUndo();
+      applySnapshot(current.snapshot);
+      redoRef.current = { kind: "snapshot", snapshot: after };
+      setTrashOpen(false);
       setToast(null);
       return;
     }
     if (!current.batch?.length) return;
     const entries = current.batch.slice().sort((a, b) => a.index - b.index);
-    undoRef.current = { batch: null, snapshot: null, added: null };
+    const ids = entries.map((entry) => entry.item.id);
+    const trashed = trashRef.current.filter((entry) => ids.includes(entry.item.id)).map((entry) => ({ ...entry, item: { ...entry.item } }));
+    undoRef.current = emptyUndo();
     const next = itemsRef.current.slice();
     entries.forEach(({ index, item }) => {
       next.splice(Math.min(index, next.length), 0, item);
     });
     commitItems(next);
+    persistTrash(dropTrash(trashRef.current, ids));
+    redoRef.current = {
+      kind: "stash",
+      entries: trashed.length ? trashed : entries.map((entry) => ({ item: { ...entry.item }, deletedAt: Date.now(), index: entry.index })),
+    };
+    setTrashOpen(false);
     setToast(null);
-    const notes = reveal(entries.map((entry) => entry.item.id));
+    const notes = reveal(ids);
     if (notes.length) showToast(notes.join("。"));
+  };
+
+  const redo = () => {
+    const action = redoRef.current;
+    if (!action) return;
+    window.clearTimeout(toastTimer.current);
+    if (action.kind === "stash") {
+      const ids = action.entries.map((entry) => entry.item.id);
+      const idSet = new Set(ids);
+      if (editingRef.current && idSet.has(editingRef.current)) setEditingId(null);
+      if (hoverRef.current && idSet.has(hoverRef.current)) hoverRef.current = null;
+      commitItems(itemsRef.current.filter((item) => !idSet.has(item.id)));
+      persistTrash(mergeTrashEntries(trashRef.current, action.entries));
+      undoRef.current = {
+        batch: action.entries.map((entry) => ({ index: entry.index, item: { ...entry.item } })),
+        snapshot: null,
+        added: null,
+        restored: null,
+      };
+      setTrashOpen(true);
+      showToast(`已重做，删除 ${ids.length} 条`, true);
+      return;
+    }
+    if (action.kind === "insert") {
+      const next = itemsRef.current.slice();
+      action.entries
+        .slice()
+        .sort((a, b) => a.index - b.index)
+        .forEach(({ index, item }) => {
+          if (next.some((row) => row.id === item.id)) return;
+          next.splice(Math.min(Math.max(index, 0), next.length), 0, { ...item });
+        });
+      commitItems(next);
+      undoRef.current = { batch: null, snapshot: null, added: action.entries.map((entry) => entry.item.id), restored: null };
+      setTrashOpen(false);
+      const notes = reveal(action.entries.map((entry) => entry.item.id));
+      const extra = notes.length ? `。${notes.join("。")}` : "";
+      showToast(`已重做，加回 ${action.entries.length} 条${extra}`, true);
+      return;
+    }
+    if (action.kind === "snapshot") {
+      const before = cloneSnapshot(itemsRef.current, favRef.current, typeRef.current);
+      applySnapshot(action.snapshot);
+      undoRef.current = { batch: null, snapshot: before, added: null, restored: null };
+      setTrashOpen(false);
+      showToast("已重做", true);
+      return;
+    }
+    restoreTrash(
+      action.entries.map((entry) => entry.item.id),
+      "已重做，恢复",
+    );
+    setTrashOpen(false);
   };
 
   const removeIds = (ids: string[], message: string) => {
@@ -433,9 +557,64 @@ export function GunWorkbench() {
     if (!entries.length) return;
     const idSet = new Set(ids);
     if (editingRef.current && idSet.has(editingRef.current)) setEditingId(null);
+    if (hoverRef.current && idSet.has(hoverRef.current)) hoverRef.current = null;
     commitItems(itemsRef.current.filter((item) => !idSet.has(item.id)));
-    undoRef.current = { batch: entries, snapshot: null, added: null };
+    persistTrash(stashPlans(trashRef.current, entries, Date.now()));
+    undoRef.current = { batch: entries, snapshot: null, added: null, restored: null };
     showToast(message, true);
+  };
+
+  const askDelete = (id: string) => {
+    const item = itemsRef.current.find((entry) => entry.id === id);
+    if (!item) return;
+    const label = (item.note || "").trim() || item.name;
+    setConfirm({
+      title: "删除方案",
+      text: `确定删除「${label}」？删除后进入回收站，保留 7 天。`,
+      okLabel: "删除",
+      okClass: "btn-danger",
+      onOk: () => removeIds([id], `已删除「${label}」，可在回收站找回`),
+    });
+  };
+
+  const restoreTrash = (ids: string[], verb = "已恢复") => {
+    const picked = trashRef.current.filter((entry) => ids.includes(entry.item.id));
+    if (!picked.length) return;
+    const next = itemsRef.current.slice();
+    picked
+      .slice()
+      .sort((a, b) => a.index - b.index)
+      .forEach((entry) => {
+        if (next.some((item) => item.id === entry.item.id)) return;
+        next.splice(Math.min(Math.max(entry.index, 0), next.length), 0, { ...entry.item });
+      });
+    commitItems(next);
+    persistTrash(dropTrash(trashRef.current, ids));
+    undoRef.current = {
+      batch: null,
+      snapshot: null,
+      added: null,
+      restored: picked.map((entry) => ({ ...entry, item: { ...entry.item } })),
+    };
+    showToast(`${verb} ${picked.length} 条`, true);
+  };
+
+  const forgetUndo = (ids: Set<string>) => {
+    const pending = undoRef.current;
+    const batch = pending.batch?.filter((entry) => !ids.has(entry.item.id)) || null;
+    const restored = pending.restored?.filter((entry) => !ids.has(entry.item.id)) || null;
+    undoRef.current = {
+      ...pending,
+      batch: batch && batch.length ? batch : null,
+      restored: restored && restored.length ? restored : null,
+    };
+  };
+
+  const purgeTrash = (ids: string[]) => {
+    if (!ids.length) return;
+    forgetUndo(new Set(ids));
+    persistTrash(dropTrash(trashRef.current, ids));
+    showToast(`已彻底删除 ${ids.length} 条`);
   };
 
   const withQuiet = (update: () => void) => {
@@ -550,8 +729,11 @@ export function GunWorkbench() {
     });
   };
 
+  const planById = (id: string) =>
+    itemsRef.current.find((entry) => entry.id === id) || trashRef.current.find((entry) => entry.item.id === id)?.item;
+
   const copyCode = async (id: string) => {
-    const item = itemsRef.current.find((entry) => entry.id === id);
+    const item = planById(id);
     if (!item?.code) return false;
     const ok = await copyText(item.code);
     if (!ok) {
@@ -567,6 +749,32 @@ export function GunWorkbench() {
     if (!item?.code) return showToast("这套没有改枪码");
     const ok = await copyText(item.code);
     showToast(ok ? "已复制这套改枪码" : "复制失败，请检查剪贴板权限");
+  };
+
+  const copyHovered = (id: string) => {
+    const item = planById(id);
+    if (!item?.code) {
+      showToast("这套没有改枪码");
+      return;
+    }
+    void copyCode(id);
+  };
+
+  const pasteQuick = async () => {
+    let text = "";
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      showToast("无法读取剪贴板", false, true);
+      return;
+    }
+    if (!text.trim()) {
+      showToast("剪贴板是空的", false, true);
+      return;
+    }
+    setQuick((current) => (current.trim() ? `${current.replace(/\s+$/, "")}\n${text}` : text));
+    const box = document.getElementById("quickAdd");
+    if (box instanceof HTMLTextAreaElement) box.focus();
   };
 
   const sharePlan = async (id: string) => {
@@ -588,8 +796,17 @@ export function GunWorkbench() {
     confirmRef.current = confirm;
     compareRef.current = compare;
     editingRef.current = editingId;
+    trashRef.current = trash;
+    trashOpenRef.current = trashOpen;
     undoActionRef.current = undo;
+    redoActionRef.current = redo;
+    exportActionRef.current = exportBackup;
+    pasteActionRef.current = () => {
+      void pasteQuick();
+    };
+    copyActionRef.current = copyHovered;
     toastActionRef.current = showToast;
+    askDeleteRef.current = askDelete;
   });
 
   useEffect(() => {
@@ -608,7 +825,7 @@ export function GunWorkbench() {
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (!event.key || ![STORAGE_KEY, GUN_FAV_KEY, TYPE_OVERRIDE_KEY].includes(event.key)) return;
+      if (!event.key || ![STORAGE_KEY, GUN_FAV_KEY, TYPE_OVERRIDE_KEY, TRASH_KEY].includes(event.key)) return;
       staleRef.current = true;
       setStale(true);
       toastActionRef.current("其他标签页已改过数据，请先刷新");
@@ -644,6 +861,11 @@ export function GunWorkbench() {
           setConfirm(null);
           return;
         }
+        if (trashOpenRef.current) {
+          event.preventDefault();
+          setTrashOpen(false);
+          return;
+        }
         const target = event.target;
         if (target instanceof HTMLElement && target.id === "quickAdd") return;
         if (target instanceof HTMLElement && target.id === "q") {
@@ -654,6 +876,62 @@ export function GunWorkbench() {
         }
         return;
       }
+      if ((event.key === "Delete" || event.key === "Backspace") && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const target = event.target;
+        if (target instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return;
+        if (compareRef.current || confirmRef.current || editingRef.current || trashOpenRef.current || menuRef.current) return;
+        const id = hoverRef.current;
+        if (!id) return;
+        event.preventDefault();
+        askDeleteRef.current(id);
+        return;
+      }
+      if (!event.altKey && (event.metaKey || event.ctrlKey) && !event.repeat && !event.isComposing && event.key !== "Process") {
+        const key = event.key.toLowerCase();
+        const target = event.target;
+        const typing = target instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable);
+        if (key === "f" && !event.shiftKey) {
+          const box = document.getElementById("q");
+          if (box instanceof HTMLInputElement) {
+            event.preventDefault();
+            box.focus();
+            box.select();
+          }
+          return;
+        }
+        if (key === "s" && !event.shiftKey) {
+          event.preventDefault();
+          exportActionRef.current();
+          return;
+        }
+        if (key === "c" && !event.shiftKey && !typing) {
+          const selectedText = window.getSelection();
+          const chosen = selectedText && !selectedText.isCollapsed ? selectedText.toString() : "";
+          if (!chosen) {
+            const id = hoverRef.current;
+            if (id) {
+              event.preventDefault();
+              copyActionRef.current(id);
+            }
+          }
+          return;
+        }
+        if (key === "v" && !event.shiftKey && !typing) {
+          event.preventDefault();
+          pasteActionRef.current();
+          return;
+        }
+        if ((key === "y" && !event.shiftKey) || (key === "z" && event.shiftKey)) {
+          if (target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) {
+            const field = target as HTMLInputElement;
+            if (!field.readOnly && !field.disabled) return;
+          }
+          if (!redoRef.current) return;
+          event.preventDefault();
+          redoActionRef.current();
+          return;
+        }
+      }
       if (event.key.toLowerCase() !== "z" || event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey)) return;
       const target = event.target;
       if (target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) {
@@ -661,7 +939,7 @@ export function GunWorkbench() {
         if (!field.readOnly && !field.disabled) return;
       }
       const pending = undoRef.current;
-      if ((!pending.batch || !pending.batch.length) && !pending.snapshot && !(pending.added && pending.added.length)) return;
+      if ((!pending.batch || !pending.batch.length) && !pending.snapshot && !(pending.added && pending.added.length) && !(pending.restored && pending.restored.length)) return;
       event.preventDefault();
       undoActionRef.current();
     };
@@ -805,7 +1083,8 @@ export function GunWorkbench() {
             onOk: () => {
               const entries = itemsRef.current.map((item, index) => ({ index, item: { ...item } }));
               commitItems([]);
-              undoRef.current = { batch: entries, snapshot: null, added: null };
+              persistTrash(stashPlans(trashRef.current, entries, Date.now()));
+              undoRef.current = { batch: entries, snapshot: null, added: null, restored: null };
               showToast("已清空全部方案", true);
             },
           });
@@ -858,16 +1137,30 @@ export function GunWorkbench() {
         }
       />
       <div className="layout">
-        <CategoryAside active={category} counts={counts} onPick={setCategory} />
+        <CategoryAside
+          active={category}
+          counts={counts}
+          onPick={(id) => {
+            setTrashOpen(false);
+            setCategory((current) => (current === id && id !== "all" ? "all" : id));
+          }}
+        />
         <main ref={mainRef}>
           <FilterToolbar
             favOnly={favOnly}
             priceBand={priceBand}
             filtering={filtering}
-            status={statusText(items, visible, view)}
-            onView={setFavOnly}
-            onPrice={setPriceBand}
+            status={trashOpen ? "删除的方案保留 7 天。彻底删除和清空后不能恢复。" : statusText(items, visible, view)}
+            onView={(fav) => {
+              setTrashOpen(false);
+              setFavOnly(fav);
+            }}
+            onPrice={(band) => {
+              setTrashOpen(false);
+              setPriceBand(band);
+            }}
             onClear={() => {
+              setTrashOpen(false);
               setCategory("all");
               setQuery("");
               setQueryInput("");
@@ -875,27 +1168,70 @@ export function GunWorkbench() {
               setPriceBand("all");
               window.clearTimeout(searchTimer.current);
             }}
-          />
-          <GunBoard
-            groups={groups}
-            gunFavs={gunFavs}
-            highlight={highlight}
-            empty={visible.length ? null : emptyCopy(items, view, gunFavs)}
-            onToggleGun={toggleGun}
-            onCompare={openCompare}
-            onRetype={askRetype}
-            onToggleFav={toggleItemFavorite}
-            onShare={(id) => void sharePlan(id)}
-            onEdit={setEditingId}
-            onDelete={(id) => {
-              const item = itemsRef.current.find((entry) => entry.id === id);
-              if (!item) return;
-              removeIds([id], `已删除「${(item.note || "").trim() || item.name}」`);
+            trashCount={trash.length}
+            trashOpen={trashOpen}
+            onOpenTrash={() => {
+              hoverRef.current = null;
+              if (trashOpen) {
+                setTrashOpen(false);
+                return;
+              }
+              const fresh = freshTrash(trashRef.current, Date.now());
+              if (fresh.length !== trashRef.current.length) persistTrash(fresh);
+              setTrashOpen(true);
             }}
-            onCopy={copyCode}
-            onCommitNote={commitNote}
-            onCommitPrice={commitPrice}
           />
+          {trashOpen ? (
+            <TrashBoard
+              entries={trash}
+              onRestore={restoreTrash}
+              onPurge={(ids) => {
+                setConfirm({
+                  title: "彻底删除",
+                  text: `这 ${ids.length} 条会从回收站移除，不能再恢复。`,
+                  okLabel: "彻底删除",
+                  okClass: "btn-danger",
+                  onOk: () => purgeTrash(ids),
+                });
+              }}
+              onClear={() => {
+                setConfirm({
+                  title: "清空回收站",
+                  text: "回收站里的方案会全部移除，不能再恢复。",
+                  okLabel: "一键清空",
+                  okClass: "btn-danger",
+                  onOk: () => purgeTrash(trashRef.current.map((entry) => entry.item.id)),
+                });
+              }}
+              onHover={(id) => {
+                hoverRef.current = id;
+              }}
+            />
+          ) : (
+            <GunBoard
+              groups={groups}
+              gunFavs={gunFavs}
+              highlight={highlight}
+              empty={visible.length ? null : emptyCopy(items, view, gunFavs)}
+              onToggleGun={toggleGun}
+              onCompare={openCompare}
+              onRetype={askRetype}
+              onToggleFav={toggleItemFavorite}
+              onShare={(id) => void sharePlan(id)}
+              onEdit={setEditingId}
+              onDelete={(id) => {
+                const item = itemsRef.current.find((entry) => entry.id === id);
+                if (!item) return;
+                removeIds([id], `已删除「${(item.note || "").trim() || item.name}」`);
+              }}
+              onCopy={copyCode}
+              onCommitNote={commitNote}
+              onCommitPrice={commitPrice}
+              onHover={(id) => {
+                hoverRef.current = id;
+              }}
+            />
+          )}
         </main>
       </div>
       <EditModal

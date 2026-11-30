@@ -16,6 +16,9 @@ export function FilterToolbar({
   onView,
   onPrice,
   onClear,
+  trashCount,
+  trashOpen,
+  onOpenTrash,
 }: {
   favOnly: boolean;
   priceBand: PriceBand;
@@ -24,14 +27,17 @@ export function FilterToolbar({
   onView: (fav: boolean) => void;
   onPrice: (band: PriceBand) => void;
   onClear: () => void;
+  trashCount: number;
+  trashOpen: boolean;
+  onOpenTrash: () => void;
 }) {
   return (
     <div className="toolbar">
       <div className="view-switch" id="viewSwitch">
-        <button type="button" data-view="all" className={!favOnly ? "active" : ""} onClick={() => onView(false)}>
+        <button type="button" data-view="all" className={!favOnly && !trashOpen ? "active" : ""} onClick={() => onView(false)}>
           全部
         </button>
-        <button type="button" data-view="fav" className={favOnly ? "active" : ""} onClick={() => onView(!favOnly)}>
+        <button type="button" data-view="fav" className={favOnly && !trashOpen ? "active" : ""} onClick={() => onView(!favOnly)}>
           收藏
         </button>
       </div>
@@ -47,6 +53,9 @@ export function FilterToolbar({
             {item.label}
           </button>
         ))}
+        <button type="button" id="trashBtn" className={trashOpen ? "active" : ""} aria-pressed={trashOpen} onClick={onOpenTrash}>
+          回收站{trashCount ? ` ${trashCount}` : ""}
+        </button>
       </div>
       <button type="button" id="clearFilters" hidden={!filtering} onClick={onClear}>
         清除筛选
@@ -54,7 +63,9 @@ export function FilterToolbar({
       <div className="hint" id="status">
         {status}
       </div>
-      <span className="sort-hint">同枪方案按价格从高到低</span>
+      <span className="sort-hint" hidden={trashOpen}>
+        同枪方案按价格从高到低
+      </span>
     </div>
   );
 }
