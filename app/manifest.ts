@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "三角洲改枪台",
-    short_name: "改枪台",
+    name: "danstsa",
+    short_name: "danstsa",
     start_url: "/",
     display: "standalone",
     background_color: "#121212",

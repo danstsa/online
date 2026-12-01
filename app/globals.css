@@ -1147,3 +1147,291 @@
     .trash-row small { color: var(--muted); font-size: 12px; margin-top: 2px; word-break: break-all; }
     .trash-row button { height: 32px; flex: none; }
     .modal-ops button:disabled { opacity: 0.4; cursor: default; }
+
+    html:has(.site),
+    body:has(.site) {
+      height: auto;
+      min-height: 100%;
+      overflow: auto;
+      overflow-x: hidden;
+      overscroll-behavior: auto;
+    }
+    .site {
+      min-height: 100vh;
+      min-height: 100dvh;
+      color: var(--text);
+      background: transparent;
+    }
+    .site a { color: inherit; text-decoration: none; }
+    .site header.site-bar {
+      position: fixed;
+      z-index: 30;
+      top: 0;
+      left: 0;
+      right: 0;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 16px;
+      height: 64px;
+      padding: 0 22px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(18, 18, 18, 0.82);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: none;
+    }
+    html.is-android .site header.site-bar {
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      background: #161616;
+    }
+    .site-mark {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+    }
+    .site-nav {
+      display: flex;
+      justify-content: center;
+      gap: 4px;
+      min-width: 0;
+    }
+    .site-nav a {
+      height: 32px;
+      display: inline-flex;
+      align-items: center;
+      padding: 0 10px;
+      border-radius: 980px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .site-nav a[aria-current="page"] {
+      color: var(--text);
+      background: rgba(255, 149, 0, 0.14);
+    }
+    .site-bar-actions { display: flex; align-items: center; gap: 8px; }
+    .site .site-btn {
+      height: 36px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 14px;
+      border: 1px solid var(--line);
+      border-radius: 980px;
+      background: var(--panel);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1;
+    }
+    .site .site-btn-primary {
+      background: var(--brand);
+      border-color: transparent;
+      color: #1a1206;
+      font-weight: 600;
+    }
+    .site .site-btn:hover { background: var(--panel-2); color: var(--text); transform: none; }
+    .site .site-btn-primary:hover { background: var(--brand-2); color: #1a1206; }
+    .site .site-btn:active { transform: none; }
+    .site-menu { display: none; }
+    .site main.site-main {
+      min-height: auto;
+      overflow: visible;
+      padding: 0;
+    }
+    .site-hero {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 96px 22px 56px;
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+    .site-kicker {
+      color: var(--brand);
+      font-size: 12px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    .site-hero h1 {
+      margin-top: 12px;
+      font-size: clamp(64px, 12vw, 140px);
+      line-height: 0.88;
+      letter-spacing: -0.05em;
+      font-weight: 600;
+    }
+    .site-role {
+      max-width: 640px;
+      margin-top: 18px;
+      color: var(--muted);
+      font-size: clamp(18px, 2vw, 24px);
+      line-height: 1.45;
+    }
+    .site-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+    .site-section,
+    .site-dossier,
+    .site-foot {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 22px;
+    }
+    .site-section-head,
+    .site-foot {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .site-section-head { margin-bottom: 14px; }
+    .site-section h2,
+    .site-block h2 {
+      font-size: 28px;
+      letter-spacing: -0.03em;
+      font-weight: 600;
+    }
+    .site-section-head a,
+    .site-back { color: var(--brand); font-size: 13px; }
+    .site-copy,
+    .site-summary,
+    .site-block p {
+      max-width: 720px;
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 16px;
+      line-height: 1.7;
+    }
+    .site-cards {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 12px;
+    }
+    .site-cards-3 { grid-template-columns: repeat(3, 1fr); }
+    .site-card {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 12px;
+      min-height: 220px;
+      padding: 22px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: rgba(30, 30, 30, 0.78);
+    }
+    .site-card:hover { border-color: rgba(255, 149, 0, 0.45); background: #242424; }
+    .site-card h3 {
+      font-size: clamp(26px, 3vw, 40px);
+      line-height: 1.05;
+      letter-spacing: -0.04em;
+      font-weight: 600;
+    }
+    .site-card p { color: var(--muted); font-size: 15px; line-height: 1.6; }
+    .site-meta { margin-top: auto; color: var(--brand); font-size: 13px; }
+    .site-dossier { padding-top: 108px; }
+    .site-dossier h1 {
+      margin-top: 12px;
+      font-size: clamp(42px, 7vw, 80px);
+      line-height: 0.95;
+      letter-spacing: -0.045em;
+      font-weight: 600;
+    }
+    .site-list { margin-top: 22px; display: flex; flex-direction: column; gap: 10px; }
+    .site-list li {
+      padding-left: 14px;
+      border-left: 2px solid rgba(255, 149, 0, 0.45);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .site-links, .site-stack { display: flex; flex-direction: column; gap: 12px; margin-top: 28px; }
+    .site-links a, .site-foot a {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 18px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: rgba(30, 30, 30, 0.78);
+    }
+    .site-links a span, .site-foot a span { color: var(--muted); }
+    .site-links a:hover, .site-foot a:hover { border-color: rgba(255, 149, 0, 0.45); }
+    .site-block {
+      padding: 22px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: rgba(30, 30, 30, 0.78);
+    }
+    .site-foot {
+      margin-top: 28px;
+      padding-bottom: 48px;
+      align-items: stretch;
+      flex-direction: column;
+    }
+    .site-foot p { color: var(--muted); font-size: 13px; letter-spacing: 0.12em; }
+    .site-foot div { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+    .site a:focus-visible,
+    .site button:focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 3px;
+    }
+    .gun-exit {
+      position: fixed;
+      z-index: 8;
+      left: 14px;
+      bottom: 14px;
+      height: 32px;
+      display: inline-flex;
+      align-items: center;
+      padding: 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 980px;
+      background: rgba(18, 18, 18, 0.9);
+      color: var(--text);
+      font-size: 12px;
+      text-decoration: none;
+    }
+    @media (max-width: 800px) {
+      .site header.site-bar { grid-template-columns: auto auto; height: 58px; padding: 0 14px; }
+      .site-nav {
+        display: none;
+        position: absolute;
+        top: 58px;
+        left: 0;
+        right: 0;
+        flex-direction: column;
+        align-items: stretch;
+        padding: 8px;
+        background: #161616;
+        border-bottom: 1px solid var(--line);
+      }
+      .site-nav.is-open { display: flex; }
+      .site-nav a { height: 42px; padding: 0 12px; }
+      .site-menu {
+        display: inline-flex;
+        height: 36px;
+        padding: 0 12px;
+      }
+      .site-hero { padding: 84px 16px 36px; }
+      .site-section,
+      .site-dossier,
+      .site-foot { padding-left: 16px; padding-right: 16px; }
+      .site-cards,
+      .site-cards-3,
+      .site-foot div { grid-template-columns: 1fr; }
+      .site-card { min-height: 180px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .site-card,
+      .site .site-btn { transition: none; }
+    }
+    body:has(.app) {
+      height: 100%;
+      overflow: hidden;
+      overflow-x: hidden;
+      overscroll-behavior: none;
+    }
+    html:has(.app) {
+      height: 100%;
+      min-height: 100%;
+    }
