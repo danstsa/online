@@ -1,27 +1,41 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { Dossier } from "@/components/site/dossier";
 import { experience, findExperience } from "@/lib/site-content";
 
-// cacheComponents requires generateStaticParams to return at least one value.
-// The experience list is intentionally empty, so this id only exists to satisfy
-// the build. It is not a biography entry and always 404s.
-const BUILD_PLACEHOLDER_ID = "__placeholder__";
+const experienceParams = experience.map((item) => ({ id: item.id }));
 
-export function generateStaticParams() {
-  if (experience.length === 0) return [{ id: BUILD_PLACEHOLDER_ID }];
-  return experience.map((item) => ({ id: item.id }));
-}
+// Cache Components rejects an empty generateStaticParams result. Omit the
+// export until there is a real biography id, so the build does not publish
+// a fake /experience/__placeholder__ path.
+export const generateStaticParams =
+  experienceParams.length > 0
+    ? function generateStaticParams() {
+        return experienceParams;
+      }
+    : undefined;
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const item = id === BUILD_PLACEHOLDER_ID ? null : findExperience(id);
+  const item = findExperience(id);
   return { title: item?.title ?? "经历" };
 }
 
-export default async function ExperienceDetail({ params }: { params: Promise<{ id: string }> }) {
+export default function ExperienceDetail({ params }: { params: Promise<{ id: string }> }) {
+  return (
+    <Suspense
+      fallback={
+        <Dossier kicker="经历" title="经历" summary="正在打开这份档案。" backHref="/experience" backLabel="返回经历" />
+      }
+    >
+      <ExperienceBody params={params} />
+    </Suspense>
+  );
+}
+
+async function ExperienceBody({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (id === BUILD_PLACEHOLDER_ID) notFound();
   const item = findExperience(id);
   if (!item) notFound();
   return (

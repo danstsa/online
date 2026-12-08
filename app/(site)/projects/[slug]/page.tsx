@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { Dossier } from "@/components/site/dossier";
 import { findProject, projects } from "@/lib/site-content";
 
@@ -14,7 +15,17 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return { title: item?.name ?? "项目" };
 }
 
-export default async function ProjectDetail({ params }: { params: Promise<{ slug: string }> }) {
+export default function ProjectDetail({ params }: { params: Promise<{ slug: string }> }) {
+  return (
+    <Suspense
+      fallback={<Dossier kicker="项目" title="项目" summary="正在打开这份档案。" backHref="/projects" backLabel="返回项目" />}
+    >
+      <ProjectBody params={params} />
+    </Suspense>
+  );
+}
+
+async function ProjectBody({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const item = findProject(slug);
   if (!item) notFound();
