@@ -25,36 +25,3 @@ export function SiteCard({
     </Link>
   );
 }
-
-export function ProjectFeature({
-  href,
-  title,
-  text,
-  tags,
-  meta,
-}: {
-  href: string;
-  title: string;
-  text: string;
-  tags: string[];
-  meta: string;
-}) {
-  return (
-    <Link href={href} className="site-feature">
-      <div>
-        <h3>{title}</h3>
-        <p>{text}</p>
-      </div>
-      <div className="site-feature-side">
-        <div className="site-pill-row">
-          {tags.map((tag) => (
-            <span key={tag} className="site-tag">
-              {tag}
-            </span>
-          ))}
-        </div>
-        <span className="site-meta">{meta}</span>
-      </div>
-    </Link>
-  );
-}

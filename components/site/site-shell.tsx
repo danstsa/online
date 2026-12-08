@@ -24,8 +24,8 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
           <SiteNav open={open} onNavigate={close} />
         </Suspense>
         <div className="site-bar-actions">
-          <Link href="/games/delta" className="site-btn" onClick={close}>
-            打开改枪台
+          <Link href="/contact" className="site-quiet" onClick={close}>
+            联系
           </Link>
           <button type="button" className="site-menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
             {open ? "关闭" : "菜单"}
