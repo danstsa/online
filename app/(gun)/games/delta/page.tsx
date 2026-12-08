@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { WorkbenchLoader } from "@/components/workbench-loader";
+import "../../workbench.css";
 
 export const metadata: Metadata = {
   title: { absolute: "三角洲改枪台" },

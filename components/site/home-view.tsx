@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { experience, projects, site, strengths } from "@/lib/site-content";
-import { SiteCard } from "./site-card";
+import { ProjectFeature, SiteCard } from "./site-card";
 
 function sectionNo(index: number) {
   return String(index).padStart(2, "0");
@@ -17,10 +17,7 @@ export function HomeView() {
       <section className="site-hero">
         <div className="site-hero-grid">
           <div className="site-hero-main">
-            <span className="site-badge">
-              <span className="site-status-dot" aria-hidden="true" />
-              <span>个人档案</span>
-            </span>
+            <p className="site-index">00 // PERSONAL ARCHIVE</p>
             <h1>
               <Link href="/profile">{site.name}</Link>
             </h1>
@@ -30,13 +27,10 @@ export function HomeView() {
                 看项目
               </Link>
               {featured ? (
-                <Link href={featured.href} className="site-btn site-btn-amber">
+                <Link href={featured.href} className="site-btn">
                   打开改枪台
                 </Link>
               ) : null}
-              <Link href="/contact" className="site-btn">
-                联系
-              </Link>
             </div>
           </div>
 
@@ -48,6 +42,12 @@ export function HomeView() {
               </div>
               <h2 className="site-panel-title">{featured.name}</h2>
               <p className="site-panel-desc">{featured.summary}</p>
+              <div className="site-preview" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+                <i />
+              </div>
               <div className="site-pill-row">
                 {featured.tags.map((tag) => (
                   <span key={tag} className="site-tag">
@@ -110,11 +110,15 @@ export function HomeView() {
           </div>
           <Link href="/projects">全部项目</Link>
         </div>
-        <div className="site-cards">
-          {projects.map((item) => (
-            <SiteCard key={item.slug} href={`/projects/${item.slug}`} kicker={item.tags.join(" · ")} title={item.name} text={item.summary} meta="打开档案" />
-          ))}
-        </div>
+        {projects.length === 1 && featured ? (
+          <ProjectFeature href={`/projects/${featured.slug}`} title={featured.name} text={featured.summary} tags={featured.tags} meta="查看档案" />
+        ) : (
+          <div className="site-cards">
+            {projects.map((item) => (
+              <SiteCard key={item.slug} href={`/projects/${item.slug}`} kicker={item.tags.join(" · ")} title={item.name} text={item.summary} meta="打开档案" />
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="site-section">
@@ -126,8 +130,15 @@ export function HomeView() {
           <Link href="/strengths">全部优势</Link>
         </div>
         <div className="site-cards site-cards-3">
-          {strengths.map((item) => (
-            <SiteCard key={item.id} href={`/strengths#${item.id}`} title={item.title} text={item.summary} meta="查看" />
+          {strengths.map((item, index) => (
+            <SiteCard
+              key={item.id}
+              href={`/strengths#${item.id}`}
+              index={sectionNo(index + 1)}
+              title={item.title}
+              text={item.summary}
+              meta="查看"
+            />
           ))}
         </div>
       </section>

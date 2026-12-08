@@ -18,18 +18,14 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
     <div className="site">
       <header className="site-bar">
         <Link href="/" className="site-mark" onClick={close}>
-          <span className="site-brand-dot" aria-hidden="true" />
-          <span>{site.name}</span>
+          {site.name}
         </Link>
         <Suspense fallback={<SiteNavLinks open={open} pathname={null} onNavigate={close} />}>
           <SiteNav open={open} onNavigate={close} />
         </Suspense>
         <div className="site-bar-actions">
-          <Link href="/games/delta" className="site-btn site-btn-amber" onClick={close}>
-            改枪台
-          </Link>
-          <Link href="/contact" className="site-btn site-btn-primary" onClick={close}>
-            联系
+          <Link href="/games/delta" className="site-btn" onClick={close}>
+            打开改枪台
           </Link>
           <button type="button" className="site-menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
             {open ? "关闭" : "菜单"}

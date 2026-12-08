@@ -8,8 +8,9 @@ export default function StrengthsPage() {
   return (
     <Dossier kicker="分类" title="优势" summary="这些是这个站和改枪台上已经做成的事。">
       <div className="site-stack">
-        {strengths.map((item) => (
+        {strengths.map((item, index) => (
           <section key={item.id} id={item.id} className="site-block">
+            <span className="site-block-index">{String(index + 1).padStart(2, "0")}</span>
             <h2>{item.title}</h2>
             <p>{item.summary}</p>
             <ul className="site-list">

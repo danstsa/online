@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { APP_BUILD, GUN_FAV_KEY, STORAGE_KEY, TRASH_KEY, TYPE_NAME, TYPE_OVERRIDE_KEY } from "@/lib/catalog";
+import { TYPE_NAME } from "@/lib/catalog";
 import {
   backupPayload,
   classifyPaste,
@@ -11,16 +11,18 @@ import {
   mergeTypeOverrides,
   rowsFrom,
 } from "@/lib/backup";
-import { copyText, downloadJson, shareOne, syncViewport } from "@/lib/browser";
+import { copyText, downloadJson, shareOne } from "@/lib/browser";
 import { categoryCounts, emptyCopy, ensureVisible, filterPlans, groupPlans, isFiltering, statusText } from "@/lib/filters";
 import { addRows, mergeMessage, overrideType, rememberType, retypeUnlocked } from "@/lib/plans";
 import { parseBulk } from "@/lib/parse";
 import { normalizePrice } from "@/lib/prices";
-import { cloneSnapshot, removalEntries, restoreFromBackup } from "@/lib/restore";
+import { cloneSnapshot, restoreFromBackup } from "@/lib/restore";
 import { decodeShare, encodeShare, partialShareFile, shareTooLong } from "@/lib/share";
-import { backupIsDue, bootFromStorage, markBackedUp, snoozeBackup, writeJson, writePlans } from "@/lib/storage";
-import { dropTrash, freshTrash, readTrash, stashPlans, writeTrash } from "@/lib/trash";
-import type { BackupFile, GunFavorites, Plan, PriceBand, RemovalEntry, Snapshot, TrashEntry, TypeOverrides, ViewState } from "@/lib/types";
+import { backupIsDue, markBackedUp, snoozeBackup } from "@/lib/storage";
+import { freshTrash, stashPlans } from "@/lib/trash";
+import type { BackupFile, Plan, PriceBand, ViewState } from "@/lib/types";
+import { useWorkbenchEvents } from "@/hooks/use-workbench-events";
+import { useWorkbenchStore, type WorkbenchBridge } from "@/hooks/use-workbench-store";
 import { CategoryAside } from "./category-aside";
 import { CompareModal } from "./compare-modal";
 import { ConfirmModal } from "./confirm-modal";
@@ -33,26 +35,6 @@ import { ToastBar } from "./toast-bar";
 import { TrashBoard } from "./trash-board";
 
 const EMPTY_PLANS: Plan[] = [];
-
-type UndoState = {
-  batch: RemovalEntry[] | null;
-  snapshot: Snapshot | null;
-  added: string[] | null;
-  restored: TrashEntry[] | null;
-};
-
-const emptyUndo = (): UndoState => ({ batch: null, snapshot: null, added: null, restored: null });
-
-type RedoState =
-  | { kind: "stash"; entries: TrashEntry[] }
-  | { kind: "insert"; entries: RemovalEntry[] }
-  | { kind: "snapshot"; snapshot: Snapshot }
-  | { kind: "restore"; entries: TrashEntry[] };
-
-function mergeTrashEntries(current: TrashEntry[], incoming: TrashEntry[]) {
-  const map = new Map(incoming.map((entry) => [entry.item.id, { ...entry, item: { ...entry.item } }]));
-  return [...map.values(), ...current.filter((entry) => !map.has(entry.item.id))];
-}
 
 type ConfirmState = {
   title: string;
@@ -71,60 +53,60 @@ type CompareState = {
   items: Plan[];
 };
 
-let firstBootToast: string | null | undefined;
-
-function bootClient() {
-  if (typeof window === "undefined") {
-    return { items: [] as Plan[], gunFavorites: {} as GunFavorites, typeOverrides: {} as TypeOverrides, unsaved: false, toast: null };
-  }
-  const result = bootFromStorage(localStorage);
-  if (firstBootToast === undefined) firstBootToast = result.toast;
-  return result;
-}
-
 export function GunWorkbench() {
-  const boot = useState(bootClient)[0];
-  const [items, setItems] = useState<Plan[]>(boot.items);
-  const [gunFavs, setGunFavs] = useState<GunFavorites>(boot.gunFavorites);
-  const [typeOverrides, setTypeOverrides] = useState<TypeOverrides>(boot.typeOverrides);
+  const bridgeRef = useRef<WorkbenchBridge | null>(null);
+  const {
+    items,
+    setItems,
+    gunFavs,
+    typeOverrides,
+    trash,
+    unsaved,
+    toast,
+    setToast,
+    backupClock,
+    setBackupClock,
+    itemsRef,
+    favRef,
+    typeRef,
+    trashRef,
+    undoRef,
+    redoRef,
+    staleRef,
+    unsavedRef,
+    showToast,
+    persistItems,
+    commitItems,
+    persistFavs,
+    persistTypes,
+    persistTrash,
+    undo,
+    redo,
+    removeIds,
+    restoreTrash,
+    purgeTrash,
+  } = useWorkbenchStore(bridgeRef);
+
   const [category, setCategory] = useState("all");
   const [query, setQuery] = useState("");
   const [queryInput, setQueryInput] = useState("");
   const [favOnly, setFavOnly] = useState(false);
   const [priceBand, setPriceBand] = useState<PriceBand>("all");
-  const [trash, setTrash] = useState<TrashEntry[]>(() => (typeof window === "undefined" ? [] : readTrash(localStorage)));
   const [trashOpen, setTrashOpen] = useState(false);
-  const [unsaved, setUnsaved] = useState(boot.unsaved);
   const [stale, setStale] = useState(false);
   const [updateReady, setUpdateReady] = useState(false);
   const [summary, setSummary] = useState("");
   const [quick, setQuick] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
-  const [toast, setToast] = useState<{ text: string; undo: boolean } | null>(() => {
-    if (!firstBootToast) return null;
-    const text = firstBootToast;
-    firstBootToast = null;
-    return { text, undo: false };
-  });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [compare, setCompare] = useState<CompareState | null>(null);
   const [highlight, setHighlight] = useState<string[]>([]);
-  const [backupClock, setBackupClock] = useState(0);
 
-  const itemsRef = useRef(items);
-  const favRef = useRef(gunFavs);
-  const typeRef = useRef(typeOverrides);
   const viewRef = useRef<ViewState>({ category, query, favOnly, priceBand });
-  const staleRef = useRef(stale);
-  const unsavedRef = useRef(unsaved);
-  const undoRef = useRef<UndoState>({ batch: null, snapshot: null, added: null, restored: null });
-  const redoRef = useRef<RedoState | null>(null);
-  const trashRef = useRef(trash);
   const hoverRef = useRef<string | null>(null);
   const trashOpenRef = useRef(false);
   const askDeleteRef = useRef<(id: string) => void>(() => {});
-  const toastTimer = useRef(0);
   const searchTimer = useRef(0);
   const focusTimer = useRef(0);
   const suppressScroll = useRef(false);
@@ -142,67 +124,6 @@ export function GunWorkbench() {
   const pasteActionRef = useRef<() => void>(() => {});
   const copyActionRef = useRef<(id: string) => void>(() => {});
   const toastActionRef = useRef<(text: string, undo?: boolean) => void>(() => {});
-
-  const showToast = (text: string, undo = false, keepUndo = false) => {
-    if (!undo && !keepUndo) undoRef.current = { batch: null, snapshot: null, added: null, restored: null };
-    setToast({ text, undo });
-    window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => {
-      setToast(null);
-      if (undo) undoRef.current = { batch: null, snapshot: null, added: null, restored: null };
-    }, undo ? 6000 : 2200);
-  };
-
-  const persistItems = (next: Plan[]) => {
-    redoRef.current = null;
-    if (staleRef.current) {
-      showToast("其他标签页已改过数据，请先刷新，避免覆盖");
-      return false;
-    }
-    const ok = writePlans(localStorage, next);
-    setUnsaved(!ok);
-    if (!ok) showToast("还没保存到本机，请立即导出");
-    setBackupClock((value) => value + 1);
-    return ok;
-  };
-
-  const commitItems = (next: Plan[]) => {
-    itemsRef.current = next;
-    setItems(next);
-    return persistItems(next);
-  };
-
-  const persistFavs = (next: GunFavorites, silent = false) => {
-    redoRef.current = null;
-    favRef.current = next;
-    setGunFavs(next);
-    if (staleRef.current) {
-      if (!silent) showToast("其他标签页已改过数据，请先刷新，避免覆盖");
-      return false;
-    }
-    const ok = writeJson(localStorage, GUN_FAV_KEY, next);
-    if (!ok) {
-      setUnsaved(true);
-      if (!silent) showToast("还没保存到本机，枪组收藏请立即导出");
-    }
-    return ok;
-  };
-
-  const persistTypes = (next: TypeOverrides, silent = false) => {
-    redoRef.current = null;
-    typeRef.current = next;
-    setTypeOverrides(next);
-    if (staleRef.current) {
-      if (!silent) showToast("其他标签页已改过数据，请先刷新，避免覆盖");
-      return false;
-    }
-    const ok = writeJson(localStorage, TYPE_OVERRIDE_KEY, next);
-    if (!ok) {
-      setUnsaved(true);
-      if (!silent) showToast("还没保存到本机，类型记忆请立即导出");
-    }
-    return ok;
-  };
 
   const reveal = (ids: string[]) => {
     const targets = ids.map((id) => itemsRef.current.find((item) => item.id === id)).filter((item): item is Plan => !!item);
@@ -420,150 +341,6 @@ export function GunWorkbench() {
     }
     showToast(label || "已复制分享码");
   };
-
-  const persistTrash = (next: TrashEntry[]) => {
-    redoRef.current = null;
-    trashRef.current = next;
-    setTrash(next);
-    if (staleRef.current) {
-      showToast("其他标签页已改过数据，请先刷新，避免覆盖");
-      return false;
-    }
-    const ok = writeTrash(localStorage, next);
-    if (!ok) showToast("回收站没能保存到本机");
-    return ok;
-  };
-
-  const applySnapshot = (snap: Snapshot) => {
-    const next = cloneSnapshot(snap.items, snap.gunFavorites, snap.typeOverrides);
-    itemsRef.current = next.items;
-    setItems(next.items);
-    persistItems(next.items);
-    persistFavs(next.gunFavorites, true);
-    persistTypes(next.typeOverrides, true);
-  };
-
-  const undo = () => {
-    const current = undoRef.current;
-    window.clearTimeout(toastTimer.current);
-    if (current.restored?.length) {
-      const entries = current.restored.map((entry) => ({ ...entry, item: { ...entry.item } }));
-      const ids = new Set(entries.map((entry) => entry.item.id));
-      undoRef.current = emptyUndo();
-      commitItems(itemsRef.current.filter((item) => !ids.has(item.id)));
-      persistTrash(mergeTrashEntries(trashRef.current, entries));
-      redoRef.current = { kind: "restore", entries };
-      setTrashOpen(true);
-      setToast(null);
-      showToast(`已撤回 ${entries.length} 条恢复`);
-      return;
-    }
-    if (current.added?.length) {
-      const entries = removalEntries(itemsRef.current, current.added);
-      const ids = new Set(current.added);
-      undoRef.current = emptyUndo();
-      if (editingRef.current && ids.has(editingRef.current)) setEditingId(null);
-      commitItems(itemsRef.current.filter((item) => !ids.has(item.id)));
-      redoRef.current = { kind: "insert", entries };
-      setToast(null);
-      showToast(`已撤回 ${entries.length} 条新增`);
-      return;
-    }
-    if (current.snapshot) {
-      const after = cloneSnapshot(itemsRef.current, favRef.current, typeRef.current);
-      undoRef.current = emptyUndo();
-      applySnapshot(current.snapshot);
-      redoRef.current = { kind: "snapshot", snapshot: after };
-      setTrashOpen(false);
-      setToast(null);
-      return;
-    }
-    if (!current.batch?.length) return;
-    const entries = current.batch.slice().sort((a, b) => a.index - b.index);
-    const ids = entries.map((entry) => entry.item.id);
-    const trashed = trashRef.current.filter((entry) => ids.includes(entry.item.id)).map((entry) => ({ ...entry, item: { ...entry.item } }));
-    undoRef.current = emptyUndo();
-    const next = itemsRef.current.slice();
-    entries.forEach(({ index, item }) => {
-      next.splice(Math.min(index, next.length), 0, item);
-    });
-    commitItems(next);
-    persistTrash(dropTrash(trashRef.current, ids));
-    redoRef.current = {
-      kind: "stash",
-      entries: trashed.length ? trashed : entries.map((entry) => ({ item: { ...entry.item }, deletedAt: Date.now(), index: entry.index })),
-    };
-    setTrashOpen(false);
-    setToast(null);
-    const notes = reveal(ids);
-    if (notes.length) showToast(notes.join("。"));
-  };
-
-  const redo = () => {
-    const action = redoRef.current;
-    if (!action) return;
-    window.clearTimeout(toastTimer.current);
-    if (action.kind === "stash") {
-      const ids = action.entries.map((entry) => entry.item.id);
-      const idSet = new Set(ids);
-      if (editingRef.current && idSet.has(editingRef.current)) setEditingId(null);
-      if (hoverRef.current && idSet.has(hoverRef.current)) hoverRef.current = null;
-      commitItems(itemsRef.current.filter((item) => !idSet.has(item.id)));
-      persistTrash(mergeTrashEntries(trashRef.current, action.entries));
-      undoRef.current = {
-        batch: action.entries.map((entry) => ({ index: entry.index, item: { ...entry.item } })),
-        snapshot: null,
-        added: null,
-        restored: null,
-      };
-      setTrashOpen(true);
-      showToast(`已重做，删除 ${ids.length} 条`, true);
-      return;
-    }
-    if (action.kind === "insert") {
-      const next = itemsRef.current.slice();
-      action.entries
-        .slice()
-        .sort((a, b) => a.index - b.index)
-        .forEach(({ index, item }) => {
-          if (next.some((row) => row.id === item.id)) return;
-          next.splice(Math.min(Math.max(index, 0), next.length), 0, { ...item });
-        });
-      commitItems(next);
-      undoRef.current = { batch: null, snapshot: null, added: action.entries.map((entry) => entry.item.id), restored: null };
-      setTrashOpen(false);
-      const notes = reveal(action.entries.map((entry) => entry.item.id));
-      const extra = notes.length ? `。${notes.join("。")}` : "";
-      showToast(`已重做，加回 ${action.entries.length} 条${extra}`, true);
-      return;
-    }
-    if (action.kind === "snapshot") {
-      const before = cloneSnapshot(itemsRef.current, favRef.current, typeRef.current);
-      applySnapshot(action.snapshot);
-      undoRef.current = { batch: null, snapshot: before, added: null, restored: null };
-      setTrashOpen(false);
-      showToast("已重做", true);
-      return;
-    }
-    restoreTrash(
-      action.entries.map((entry) => entry.item.id),
-      "已重做，恢复",
-    );
-    setTrashOpen(false);
-  };
-
-  const removeIds = (ids: string[], message: string) => {
-    const entries = removalEntries(itemsRef.current, ids);
-    if (!entries.length) return;
-    const idSet = new Set(ids);
-    if (editingRef.current && idSet.has(editingRef.current)) setEditingId(null);
-    if (hoverRef.current && idSet.has(hoverRef.current)) hoverRef.current = null;
-    commitItems(itemsRef.current.filter((item) => !idSet.has(item.id)));
-    persistTrash(stashPlans(trashRef.current, entries, Date.now()));
-    undoRef.current = { batch: entries, snapshot: null, added: null, restored: null };
-    showToast(message, true);
-  };
-
   const askDelete = (id: string) => {
     const item = itemsRef.current.find((entry) => entry.id === id);
     if (!item) return;
@@ -576,47 +353,6 @@ export function GunWorkbench() {
       onOk: () => removeIds([id], `已删除「${label}」，可在回收站找回`),
     });
   };
-
-  const restoreTrash = (ids: string[], verb = "已恢复") => {
-    const picked = trashRef.current.filter((entry) => ids.includes(entry.item.id));
-    if (!picked.length) return;
-    const next = itemsRef.current.slice();
-    picked
-      .slice()
-      .sort((a, b) => a.index - b.index)
-      .forEach((entry) => {
-        if (next.some((item) => item.id === entry.item.id)) return;
-        next.splice(Math.min(Math.max(entry.index, 0), next.length), 0, { ...entry.item });
-      });
-    commitItems(next);
-    persistTrash(dropTrash(trashRef.current, ids));
-    undoRef.current = {
-      batch: null,
-      snapshot: null,
-      added: null,
-      restored: picked.map((entry) => ({ ...entry, item: { ...entry.item } })),
-    };
-    showToast(`${verb} ${picked.length} 条`, true);
-  };
-
-  const forgetUndo = (ids: Set<string>) => {
-    const pending = undoRef.current;
-    const batch = pending.batch?.filter((entry) => !ids.has(entry.item.id)) || null;
-    const restored = pending.restored?.filter((entry) => !ids.has(entry.item.id)) || null;
-    undoRef.current = {
-      ...pending,
-      batch: batch && batch.length ? batch : null,
-      restored: restored && restored.length ? restored : null,
-    };
-  };
-
-  const purgeTrash = (ids: string[]) => {
-    if (!ids.length) return;
-    forgetUndo(new Set(ids));
-    persistTrash(dropTrash(trashRef.current, ids));
-    showToast(`已彻底删除 ${ids.length} 条`);
-  };
-
   const withQuiet = (update: () => void) => {
     const main = mainRef.current;
     pendingScroll.current = { x: window.scrollX, y: window.scrollY, main: main?.scrollTop || 0 };
@@ -785,6 +521,8 @@ export function GunWorkbench() {
     if (result === "failed") showToast("复制失败，请检查剪贴板权限");
   };
 
+  // Sync latest handlers into refs. This effect only writes refs, so it does not schedule another render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     itemsRef.current = items;
     favRef.current = gunFavs;
@@ -807,13 +545,23 @@ export function GunWorkbench() {
     copyActionRef.current = copyHovered;
     toastActionRef.current = showToast;
     askDeleteRef.current = askDelete;
+    bridgeRef.current = {
+      reveal,
+      setEditingId,
+      setTrashOpen,
+      getEditingId: () => editingRef.current,
+      getHoverId: () => hoverRef.current,
+      setHoverId: (id) => {
+        hoverRef.current = id;
+      },
+    };
   });
 
   useEffect(() => {
     if (!toast || toast.undo) return;
     const id = window.setTimeout(() => setToast(null), 2200);
     return () => window.clearTimeout(id);
-  }, [toast]);
+  }, [toast, setToast]);
 
   useLayoutEffect(() => {
     const snap = pendingScroll.current;
@@ -823,168 +571,38 @@ export function GunWorkbench() {
     if (mainRef.current) mainRef.current.scrollTop = snap.main;
   });
 
-  useEffect(() => {
-    const onStorage = (event: StorageEvent) => {
-      if (!event.key || ![STORAGE_KEY, GUN_FAV_KEY, TYPE_OVERRIDE_KEY, TRASH_KEY].includes(event.key)) return;
-      staleRef.current = true;
-      setStale(true);
-      toastActionRef.current("其他标签页已改过数据，请先刷新");
-    };
-    const onLeave = (event: BeforeUnloadEvent) => {
-      if (!unsavedRef.current) return;
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    const onClick = (event: MouseEvent) => {
-      const target = event.target;
-      if (!(target instanceof Element) || !target.closest(".more")) setMenuOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        if (compareRef.current) {
-          event.preventDefault();
-          setCompare(null);
-          return;
-        }
-        if (menuRef.current) {
-          event.preventDefault();
-          setMenuOpen(false);
-          return;
-        }
-        if (editingRef.current) {
-          event.preventDefault();
-          setEditingId(null);
-          return;
-        }
-        if (confirmRef.current) {
-          event.preventDefault();
-          setConfirm(null);
-          return;
-        }
-        if (trashOpenRef.current) {
-          event.preventDefault();
-          setTrashOpen(false);
-          return;
-        }
-        const target = event.target;
-        if (target instanceof HTMLElement && target.id === "quickAdd") return;
-        if (target instanceof HTMLElement && target.id === "q") {
-          event.preventDefault();
-          setQueryInput("");
-          window.clearTimeout(searchTimer.current);
-          setQuery("");
-        }
-        return;
-      }
-      if ((event.key === "Delete" || event.key === "Backspace") && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        const target = event.target;
-        if (target instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return;
-        if (compareRef.current || confirmRef.current || editingRef.current || trashOpenRef.current || menuRef.current) return;
-        const id = hoverRef.current;
-        if (!id) return;
-        event.preventDefault();
-        askDeleteRef.current(id);
-        return;
-      }
-      if (!event.altKey && (event.metaKey || event.ctrlKey) && !event.repeat && !event.isComposing && event.key !== "Process") {
-        const key = event.key.toLowerCase();
-        const target = event.target;
-        const typing = target instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable);
-        if (key === "f" && !event.shiftKey) {
-          const box = document.getElementById("q");
-          if (box instanceof HTMLInputElement) {
-            event.preventDefault();
-            box.focus();
-            box.select();
-          }
-          return;
-        }
-        if (key === "s" && !event.shiftKey) {
-          event.preventDefault();
-          exportActionRef.current();
-          return;
-        }
-        if (key === "c" && !event.shiftKey && !typing) {
-          const selectedText = window.getSelection();
-          const chosen = selectedText && !selectedText.isCollapsed ? selectedText.toString() : "";
-          if (!chosen) {
-            const id = hoverRef.current;
-            if (id) {
-              event.preventDefault();
-              copyActionRef.current(id);
-            }
-          }
-          return;
-        }
-        if (key === "v" && !event.shiftKey && !typing) {
-          event.preventDefault();
-          pasteActionRef.current();
-          return;
-        }
-        if ((key === "y" && !event.shiftKey) || (key === "z" && event.shiftKey)) {
-          if (target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) {
-            const field = target as HTMLInputElement;
-            if (!field.readOnly && !field.disabled) return;
-          }
-          if (!redoRef.current) return;
-          event.preventDefault();
-          redoActionRef.current();
-          return;
-        }
-      }
-      if (event.key.toLowerCase() !== "z" || event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey)) return;
-      const target = event.target;
-      if (target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) {
-        const field = target as HTMLInputElement;
-        if (!field.readOnly && !field.disabled) return;
-      }
-      const pending = undoRef.current;
-      if ((!pending.batch || !pending.batch.length) && !pending.snapshot && !(pending.added && pending.added.length) && !(pending.restored && pending.restored.length)) return;
-      event.preventDefault();
-      undoActionRef.current();
-    };
-    const onFocus = (event: FocusEvent) => {
-      const target = event.target;
-      if (!(target instanceof HTMLElement) || !/INPUT|TEXTAREA|SELECT/.test(target.tagName)) return;
-      window.clearTimeout(focusTimer.current);
-      focusTimer.current = window.setTimeout(() => {
-        if (suppressScroll.current) return;
-        syncViewport();
-        target.scrollIntoView({ block: "center", inline: "nearest" });
-      }, 300);
-    };
-    const onResize = () => syncViewport();
-    const onOrient = () => window.setTimeout(syncViewport, 250);
-    syncViewport();
-    window.addEventListener("storage", onStorage);
-    window.addEventListener("beforeunload", onLeave);
-    window.addEventListener("resize", onResize);
-    window.addEventListener("orientationchange", onOrient);
-    window.visualViewport?.addEventListener("resize", syncViewport);
-    window.visualViewport?.addEventListener("scroll", syncViewport);
-    document.addEventListener("click", onClick);
-    document.addEventListener("keydown", onKey);
-    document.addEventListener("focusin", onFocus);
-    if (location.protocol === "http:" || location.protocol === "https:") {
-      fetch("/api/build", { cache: "no-store" })
-        .then((res) => res.json())
-        .then((data: { build?: string }) => {
-          if (data?.build && data.build !== APP_BUILD) setUpdateReady(true);
-        })
-        .catch(() => {});
-    }
-    return () => {
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener("beforeunload", onLeave);
-      window.removeEventListener("resize", onResize);
-      window.removeEventListener("orientationchange", onOrient);
-      window.visualViewport?.removeEventListener("resize", syncViewport);
-      window.visualViewport?.removeEventListener("scroll", syncViewport);
-      document.removeEventListener("click", onClick);
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("focusin", onFocus);
-    };
-  }, []);
+
+  useWorkbenchEvents({
+    searchTimer,
+    focusTimer,
+    suppressScroll,
+    hoverRef,
+    undoRef,
+    redoRef,
+    staleRef,
+    unsavedRef,
+    menuRef,
+    confirmRef,
+    compareRef,
+    editingRef,
+    trashOpenRef,
+    undoActionRef,
+    redoActionRef,
+    exportActionRef,
+    pasteActionRef,
+    copyActionRef,
+    toastActionRef,
+    askDeleteRef,
+    setStale,
+    setMenuOpen,
+    setCompare,
+    setEditingId,
+    setConfirm,
+    setTrashOpen,
+    setQueryInput,
+    setQuery,
+    setUpdateReady,
+  });
 
   useEffect(() => {
     if (!highlight.length) return;

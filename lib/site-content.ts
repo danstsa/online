@@ -41,17 +41,24 @@ export const site = {
   ],
 };
 
-export const nav = [
+const archiveNav = [
   { href: "/", label: "概览" },
   { href: "/profile", label: "介绍" },
-  { href: "/experience", label: "经历" },
   { href: "/projects", label: "项目" },
-  { href: "/games", label: "游戏" },
   { href: "/strengths", label: "优势" },
   { href: "/contact", label: "联系" },
 ];
 
 export const experience: ExperienceItem[] = [];
+
+export const nav = experience.length
+  ? [
+      archiveNav[0],
+      archiveNav[1],
+      { href: "/experience", label: "经历" },
+      ...archiveNav.slice(2),
+    ]
+  : archiveNav;
 
 export const projects: ProjectItem[] = [
   {
@@ -65,7 +72,7 @@ export const projects: ProjectItem[] = [
       "回收站保留 7 天。删除可以撤回，彻底删除会再确认。",
     ],
     href: "/games/delta",
-    repo: "https://github.com/danstsa/change-gun-size",
+    repo: "https://github.com/danstsa/online",
     tags: ["Next.js", "本机存储", "TypeScript"],
   },
 ];
@@ -93,7 +100,7 @@ export const strengths: StrengthItem[] = [
 
 export const contact: ContactItem[] = [
   { label: "站点", value: "danstsa.top", href: "https://danstsa.top" },
-  { label: "仓库", value: "danstsa/change-gun-size", href: "https://github.com/danstsa/change-gun-size" },
+  { label: "仓库", value: "danstsa/online", href: "https://github.com/danstsa/online" },
 ];
 
 export function findExperience(id: string) {
