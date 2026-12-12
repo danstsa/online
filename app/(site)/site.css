@@ -899,14 +899,40 @@ body:has(.site) {
   background: #070c16;
   min-height: 120px;
 }
+.hud-skeleton {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(
+    110deg,
+    rgba(12, 20, 36, 0.92) 20%,
+    rgba(56, 217, 245, 0.14) 45%,
+    rgba(167, 139, 250, 0.14) 55%,
+    rgba(12, 20, 36, 0.92) 80%
+  );
+  background-size: 220% 100%;
+  animation: hudShimmer 1.5s linear infinite;
+}
 .hud-card-thumb img {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
-  transition: transform 0.55s var(--ease);
+  transition: opacity 0.35s var(--ease), transform 0.55s var(--ease);
+}
+.hud-card-thumb.is-loading img {
+  opacity: 0;
+}
+.hud-card-thumb.is-loaded img {
+  opacity: 1;
 }
 .hud-project-card:hover .hud-card-thumb img { transform: scale(1.07); }
+@keyframes hudShimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
 
 /* ==========================================================================
    Lower Sections & Subpages (Dark Glassmorphic HUD)
@@ -1673,6 +1699,7 @@ html.is-android .site-dossier {
   .hud-card-spotlight,
   .site-card,
   .hud-pill-btn,
-  .site-connect-btn { animation: none; transition: none; transform: none; }
+  .site-connect-btn,
+  .hud-skeleton { animation: none; transition: none; transform: none; }
   .site-reveal { opacity: 1; }
 }

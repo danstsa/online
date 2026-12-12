@@ -30,6 +30,32 @@ const BRANCHES = [
   { base: "M960 4 V36 H1006 V84", pulse: "M960 4 V36 H1006 V84", cx: 1006, topX: 960, tone: "cyan" },
 ] as const;
 
+function CardThumb({ src, alt }: { src: string; alt: string }) {
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    if (imgRef.current?.complete) setLoaded(true);
+  }, []);
+
+  return (
+    <div className={`hud-card-thumb${loaded ? " is-loaded" : " is-loading"}`}>
+      {!loaded ? <span className="hud-skeleton" aria-hidden="true" /> : null}
+      <Image
+        ref={imgRef}
+        src={src}
+        alt={alt}
+        width={480}
+        height={360}
+        unoptimized
+        sizes="(max-width: 980px) 45vw, 190px"
+        onLoad={() => setLoaded(true)}
+        onError={() => setLoaded(true)}
+      />
+    </div>
+  );
+}
+
 export function HudStage() {
   const [activeCard, setActiveCard] = useState<number | null>(null);
   const [surge, setSurge] = useState(false);
@@ -194,16 +220,7 @@ export function HudStage() {
                     </div>
                   </div>
                 </div>
-                <div className="hud-card-thumb">
-                  <Image
-                    src={card.image}
-                    alt={card.alt}
-                    width={480}
-                    height={360}
-                    unoptimized
-                    sizes="(max-width: 980px) 45vw, 190px"
-                  />
-                </div>
+                <CardThumb src={card.image} alt={card.alt} />
               </Link>
             </Reveal>
           );

@@ -1,3 +1,4 @@
+import { execSync } from "child_process";
 import os from "os";
 import type { NextConfig } from "next";
 
@@ -15,7 +16,22 @@ function lanDevOrigins(): string[] {
   return [...hosts];
 }
 
+function buildSha(): string {
+  const envSha = process.env.VERCEL_GIT_COMMIT_SHA?.trim();
+  if (envSha) return envSha.slice(0, 7);
+  try {
+    return execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] })
+      .toString()
+      .trim();
+  } catch {
+    return "";
+  }
+}
+
 const nextConfig: NextConfig = {
+  env: {
+    NEXT_PUBLIC_BUILD_SHA: buildSha(),
+  },
   allowedDevOrigins: lanDevOrigins(),
   async headers() {
     return [

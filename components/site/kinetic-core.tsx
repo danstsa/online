@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
+import { site } from "@/lib/site-content";
 
 export function KineticCore({ onTrigger }: { onTrigger?: () => void }) {
   const boxRef = useRef<HTMLDivElement>(null);
@@ -121,7 +122,7 @@ export function KineticCore({ onTrigger }: { onTrigger?: () => void }) {
       </div>
 
       <div className="hud-core-caption">
-        <span>KINETIC ENGINE // CORE v4.2</span>
+        <span>{`KINETIC ENGINE // CORE ${site.coreVersion}${process.env.NEXT_PUBLIC_BUILD_SHA ? ` · ${process.env.NEXT_PUBLIC_BUILD_SHA}` : ""}`}</span>
         <span>{surge ? "RESONANCE PULSE: OVERDRIVE" : "GRAVITATIONAL RESONANCE: ACTIVE"}</span>
       </div>
     </div>
