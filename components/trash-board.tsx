@@ -67,32 +67,48 @@ export function TrashBoard({
       <div className="trash-ops">
         <label className="trash-all">
           <input type="checkbox" checked={allOn} onChange={() => setPicked(allOn ? [] : ids)} />
-          全选
+          <span>全选</span>
         </label>
-        <button type="button" disabled={!selected.length} onClick={() => onRestore(selected)}>
-          恢复所选
-        </button>
-        <button type="button" className="btn-danger" disabled={!selected.length} onClick={() => onPurge(selected)}>
-          彻底删除
-        </button>
-        <button type="button" className="btn-danger" onClick={onClear}>
-          一键清空
-        </button>
+        <div className="trash-actions">
+          <button type="button" className="btn-restore-sel" disabled={!selected.length} onClick={() => onRestore(selected)}>
+            恢复所选
+          </button>
+          <button type="button" className="btn-danger" disabled={!selected.length} onClick={() => onPurge(selected)}>
+            彻底删除
+          </button>
+          <button type="button" className="btn-danger" onClick={onClear}>
+            一键清空
+          </button>
+        </div>
+        <span className="trash-meta">
+          已选 {selected.length} / 共 {entries.length} 项
+        </span>
       </div>
       <div className="trash-list">
         {entries.map((entry) => {
           const price = displayPrice(entry.item.price);
           const title = (entry.item.note || "").trim() || "未命名方案";
+          const isSelected = selected.includes(entry.item.id);
           return (
             <div
               key={entry.item.id}
-              className="trash-row"
+              className={isSelected ? "trash-row is-selected" : "trash-row"}
               onPointerEnter={() => onHover(entry.item.id)}
               onPointerLeave={() => onHover(null)}
             >
               <label>
-                <input type="checkbox" checked={selected.includes(entry.item.id)} onChange={() => setPicked((current) => (current.includes(entry.item.id) ? current.filter((item) => item !== entry.item.id) : [...current, entry.item.id]))} />
-                <span>
+                <input
+                  type="checkbox"
+                  checked={isSelected}
+                  onChange={() =>
+                    setPicked((current) =>
+                      current.includes(entry.item.id)
+                        ? current.filter((item) => item !== entry.item.id)
+                        : [...current, entry.item.id],
+                    )
+                  }
+                />
+                <span className="trash-info">
                   <b>
                     {entry.item.name} · {title}
                   </b>
@@ -102,7 +118,7 @@ export function TrashBoard({
                   </small>
                 </span>
               </label>
-              <button type="button" onClick={() => onRestore([entry.item.id])}>
+              <button type="button" className="trash-restore" onClick={() => onRestore([entry.item.id])}>
                 恢复
               </button>
             </div>
