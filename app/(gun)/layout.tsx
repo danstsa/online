@@ -1,5 +1,6 @@
 import type { Viewport } from "next";
-import { Fira_Code, Fira_Sans, Noto_Sans_SC, Space_Grotesk } from "next/font/google";
+import { Fira_Code, Fira_Sans, Space_Grotesk } from "next/font/google";
+import type { CSSProperties } from "react";
 
 const display = Space_Grotesk({
   subsets: ["latin"],
@@ -22,13 +23,9 @@ const ui = Fira_Sans({
   variable: "--font-ui",
 });
 
-const sans = Noto_Sans_SC({
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
-  display: "swap",
-  preload: false,
-  variable: "--font-sans",
-});
+const systemSansStyle = {
+  "--font-sans": '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
+} as CSSProperties;
 
 export const viewport: Viewport = {
   themeColor: "#060a12",
@@ -37,7 +34,7 @@ export const viewport: Viewport = {
 
 export default function GunLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className={`gun-page ${display.variable} ${mono.variable} ${ui.variable} ${sans.variable}`}>
+    <div className={`gun-page ${display.variable} ${mono.variable} ${ui.variable}`} style={systemSansStyle}>
       {children}
     </div>
   );

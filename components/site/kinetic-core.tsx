@@ -100,10 +100,11 @@ export function KineticCore({ onTrigger }: { onTrigger?: () => void }) {
         <div className="core-glow-aura" />
         <div className="core-halo-ring" />
         <Image
-          src="/images/kinetic-core.jpg"
+          src="/images/kinetic-core-sm.jpg"
           alt=""
-          width={1152}
-          height={864}
+          width={720}
+          height={540}
+          unoptimized
           priority
           sizes="(max-width: 800px) 92vw, 560px"
           className="hud-core-img"

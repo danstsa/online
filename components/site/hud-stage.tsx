@@ -198,8 +198,9 @@ export function HudStage() {
                   <Image
                     src={card.image}
                     alt={card.alt}
-                    width={1152}
-                    height={864}
+                    width={480}
+                    height={360}
+                    unoptimized
                     sizes="(max-width: 980px) 45vw, 190px"
                   />
                 </div>

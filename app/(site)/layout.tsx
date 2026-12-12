@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Fira_Code, Noto_Sans_SC, Space_Grotesk } from "next/font/google";
+import { Fira_Code, Space_Grotesk } from "next/font/google";
+import type { CSSProperties } from "react";
 import { SiteShell } from "@/components/site/site-shell";
 import { site } from "@/lib/site-content";
 import "./site.css";
@@ -18,13 +19,9 @@ const mono = Fira_Code({
   variable: "--font-mono",
 });
 
-const sans = Noto_Sans_SC({
-  subsets: ["latin"],
-  weight: ["400", "700"],
-  display: "swap",
-  preload: false,
-  variable: "--font-sans",
-});
+const systemSansStyle = {
+  "--font-sans": '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
+} as CSSProperties;
 
 export const metadata: Metadata = {
   description: site.description,
@@ -37,7 +34,7 @@ export const viewport: Viewport = {
 
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className={`${display.variable} ${mono.variable} ${sans.variable}`}>
+    <div className={`${display.variable} ${mono.variable}`} style={systemSansStyle}>
       <SiteShell>{children}</SiteShell>
     </div>
   );
