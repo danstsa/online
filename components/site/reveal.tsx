@@ -16,7 +16,10 @@ export function Reveal({
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (
+      typeof IntersectionObserver === "undefined" ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
       node.classList.add("is-visible");
       return;
     }
@@ -29,7 +32,13 @@ export function Reveal({
       { threshold: 0.12, rootMargin: "0px 0px -40px 0px" },
     );
     observer.observe(node);
-    return () => observer.disconnect();
+    const fallback = window.setTimeout(() => {
+      node.classList.add("is-visible");
+    }, 900);
+    return () => {
+      window.clearTimeout(fallback);
+      observer.disconnect();
+    };
   }, []);
 
   return (

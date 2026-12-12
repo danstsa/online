@@ -51,8 +51,12 @@ export function groupPlans(items: Plan[], gunFavs: GunFavorites) {
   );
   return [...groups.entries()]
     .sort((a, b) => {
-      const [ta, na] = a[0].split("::");
-      const [tb, nb] = b[0].split("::");
+      const sepA = a[0].indexOf("::");
+      const sepB = b[0].indexOf("::");
+      const ta = a[0].slice(0, sepA);
+      const tb = b[0].slice(0, sepB);
+      const na = a[1][0]?.name || a[0].slice(sepA + 2);
+      const nb = b[1][0]?.name || b[0].slice(sepB + 2);
       const d = TYPE_ORDER.indexOf(ta) - TYPE_ORDER.indexOf(tb);
       if (d !== 0) return d;
       const fa = gunFavs[na] === true ? 0 : 1;

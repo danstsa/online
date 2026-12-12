@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { resolveGunSkin } from "@/lib/gun-skins";
 import { displayPrice } from "@/lib/prices";
 import type { Plan } from "@/lib/types";
 import { StarIcon } from "./star-icon";
@@ -44,10 +45,24 @@ export function PlanCard({
   const [priceOpen, setPriceOpen] = useState(false);
   const [priceValue, setPriceValue] = useState(item.price || "");
   const [copied, setCopied] = useState(false);
+  const [copyFlash, setCopyFlash] = useState(false);
+  const [favBurst, setFavBurst] = useState(false);
   const noteRef = useRef<HTMLInputElement>(null);
   const priceRef = useRef<HTMLInputElement>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const flashTimerRef = useRef<number | null>(null);
+  const favTimerRef = useRef<number | null>(null);
   const priceView = displayPrice(item.price);
   const note = (item.note || "").trim();
+  const skin = resolveGunSkin(item.name, item.type);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+      if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+      if (favTimerRef.current) window.clearTimeout(favTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (noteOpen) {
@@ -65,12 +80,25 @@ export function PlanCard({
 
   return (
     <article
-      className={`card${highlighted ? " is-new" : ""}`}
+      className={`card${highlighted ? " is-new" : ""}${copyFlash ? " is-copied-flash" : ""}`}
       data-id={item.id}
       style={{ ["--accent" as string]: accent }}
       onPointerEnter={() => onHover(item.id)}
       onPointerLeave={() => onHover(null)}
     >
+      <div className="card-skin-bg" aria-hidden="true" style={{ ["--skin-tint" as string]: skin.tint }}>
+        {skin.image ? <img src={skin.image} alt="" loading="lazy" /> : null}
+      </div>
+      <svg className="card-radar" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <circle cx="32" cy="32" r="24" stroke="currentColor" strokeOpacity="0.28" strokeWidth="1.2" />
+        <circle cx="32" cy="32" r="15" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1" strokeDasharray="3 3" />
+        <path d="M32 6 V11 M58 32 H53 M32 58 V53 M6 32 H11" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.2" />
+        <g className="card-radar-sweep">
+          <path d="M32 32 L32 8 A24 24 0 0 1 52 20 Z" fill="currentColor" fillOpacity="0.22" />
+          <path d="M32 32 L52 20" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        </g>
+        <circle cx="32" cy="32" r="2.4" fill="currentColor" />
+      </svg>
       <div className="card-top">
         <button
           type="button"
@@ -95,6 +123,7 @@ export function PlanCard({
             onCommitNote(item.id, noteValue);
           }}
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
             if (event.key === "Enter") {
               event.preventDefault();
               event.currentTarget.blur();
@@ -127,6 +156,7 @@ export function PlanCard({
             onCommitPrice(item.id, priceValue);
           }}
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
             if (event.key === "Enter") {
               event.preventDefault();
               event.currentTarget.blur();
@@ -141,8 +171,12 @@ export function PlanCard({
         onClick={async () => {
           const ok = await onCopy(item.id);
           if (!ok) return;
+          if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+          if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
           setCopied(true);
-          window.setTimeout(() => setCopied(false), 1200);
+          setCopyFlash(true);
+          flashTimerRef.current = window.setTimeout(() => setCopyFlash(false), 360);
+          copyTimerRef.current = window.setTimeout(() => setCopied(false), 1200);
         }}
       >
         {item.code || "（空）"}
@@ -150,17 +184,22 @@ export function PlanCard({
       <div className="card-ops">
         <button
           type="button"
-          className={`btn-fav${item.favorite ? " on" : ""}`}
+          className={`btn-fav${item.favorite ? " on" : ""}${favBurst ? " is-burst" : ""}`}
           aria-pressed={item.favorite}
           aria-label={item.favorite ? "取消收藏" : "收藏"}
-          onClick={() => onToggleFav(item.id)}
+          onClick={() => {
+            if (favTimerRef.current) window.clearTimeout(favTimerRef.current);
+            setFavBurst(true);
+            favTimerRef.current = window.setTimeout(() => setFavBurst(false), 550);
+            onToggleFav(item.id);
+          }}
         >
           <StarIcon />
         </button>
-        <button type="button" onClick={() => onShare(item.id)}>
+        <button type="button" className="btn-share" onClick={() => onShare(item.id)}>
           分享
         </button>
-        <button type="button" onClick={() => onEdit(item.id)}>
+        <button type="button" className="btn-edit" onClick={() => onEdit(item.id)}>
           编辑
         </button>
         <button type="button" className="btn-del" onClick={() => onDelete(item.id)}>

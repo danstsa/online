@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Plan } from "@/lib/types";
 
 export function CompareModal({
@@ -19,6 +19,16 @@ export function CompareModal({
   onInvalid: () => void;
 }) {
   const [chosen, setChosen] = useState<Plan[] | null>(items.length >= 2 && items.length <= 4 ? items : null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeRef.current?.focus();
+    return () => {
+      prev?.focus();
+    };
+  }, [open]);
 
   const list = chosen;
 
@@ -26,6 +36,10 @@ export function CompareModal({
     <div
       className={`overlay${open ? " show" : ""}`}
       id="compareOverlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="compareTitle"
+      aria-hidden={!open}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -77,7 +91,7 @@ export function CompareModal({
           )}
         </div>
         <div className="modal-ops">
-          <button id="compareClose" type="button" onClick={onClose}>
+          <button ref={closeRef} id="compareClose" type="button" onClick={onClose}>
             关闭
           </button>
         </div>

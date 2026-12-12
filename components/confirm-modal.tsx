@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TYPES } from "@/lib/catalog";
 
 export function ConfirmModal({
@@ -25,12 +25,33 @@ export function ConfirmModal({
   onAlt?: () => void;
 }) {
   const [picked, setPicked] = useState(typeValue || "other");
+  const [prevSyncKey, setPrevSyncKey] = useState(`${open}:${typeValue || ""}`);
   const showType = typeValue !== undefined;
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
+  const syncKey = `${open}:${typeValue || ""}`;
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
+    setPicked(typeValue || "other");
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    cancelRef.current?.focus();
+    return () => {
+      prev?.focus();
+    };
+  }, [open]);
 
   return (
     <div
       className={`overlay${open ? " show" : ""}`}
       id="confirmOverlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirmTitle"
+      aria-hidden={!open}
       onClick={(event) => {
         if (event.target === event.currentTarget) onCancel();
       }}
@@ -40,7 +61,7 @@ export function ConfirmModal({
         <p className="sub" id="confirmText">
           {text}
         </p>
-        <label id="confirmTypeWrap" hidden={!showType}>
+        <label id="confirmTypeWrap" htmlFor="confirmType" hidden={!showType}>
           枪械种类
           <select
             id="confirmType"
@@ -55,7 +76,7 @@ export function ConfirmModal({
           </select>
         </label>
         <div className="modal-ops">
-          <button id="confirmCancel" type="button" onClick={onCancel}>
+          <button ref={cancelRef} id="confirmCancel" type="button" onClick={onCancel}>
             取消
           </button>
           <button id="confirmAlt" type="button" hidden={!altLabel} onClick={onAlt}>

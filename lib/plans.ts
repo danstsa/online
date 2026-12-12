@@ -57,35 +57,43 @@ export function addRows(
   let added = 0;
   let skipped = 0;
   let moved = 0;
+  let changed = false;
   const ids: string[] = [];
   const dupIds: string[] = [];
   const seen = existing.map(clonePlan);
 
   rows.forEach((raw) => {
-    if (!raw || typeof raw !== "object") {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
       skipped += 1;
       return;
     }
-    const r = raw as {
-      name?: string;
-      type?: string;
-      code?: string;
-      price?: string;
-      note?: string;
-      favorite?: boolean;
-      ownGun?: boolean;
-    };
-    const fromText = explicitGunLabel(r.note || "") || explicitGunLabel(r.name || "");
-    const known = dictionaryWeapon((fromText && fromText.name) || r.name || "");
-    const name = (fromText && fromText.name) || (known ? known.name : r.name || "未识别");
+    const r = raw as Record<string, unknown>;
+    if (
+      (r.name !== undefined && typeof r.name !== "string") ||
+      (r.type !== undefined && typeof r.type !== "string") ||
+      (r.code !== undefined && typeof r.code !== "string") ||
+      (r.note !== undefined && typeof r.note !== "string") ||
+      (r.price !== undefined && typeof r.price !== "string" && typeof r.price !== "number")
+    ) {
+      skipped += 1;
+      return;
+    }
+    const rawName = typeof r.name === "string" ? r.name : "";
+    const rawType = typeof r.type === "string" ? r.type : "";
+    const rawCode = typeof r.code === "string" ? r.code : "";
+    const rawNote = typeof r.note === "string" ? r.note : "";
+    const rawPrice = r.price !== undefined ? String(r.price) : "";
+    const fromText = explicitGunLabel(rawNote) || explicitGunLabel(rawName);
+    const known = dictionaryWeapon((fromText && fromText.name) || rawName);
+    const name = (fromText && fromText.name) || (known ? known.name : rawName || "未识别");
     const explicit = r.ownGun === true || !!fromText;
     const item: Plan = {
       id: makeId(),
       name,
-      type: chooseType({ name, code: String(r.code || ""), hint: (fromText && fromText.type) || r.type }, table),
-      code: String(r.code || "").trim(),
-      price: normalizePrice(r.price),
-      note: fromText ? stripGunLabelNote(r.note || "") : String(r.note || "").trim(),
+      type: chooseType({ name, code: rawCode, hint: (fromText && fromText.type) || rawType }, table),
+      code: rawCode.trim(),
+      price: normalizePrice(rawPrice),
+      note: fromText ? stripGunLabelNote(rawNote) : rawNote.trim(),
       favorite: r.favorite === true,
       createdAt: now(),
     };
@@ -95,8 +103,12 @@ export function addRows(
         same.name = name;
         same.type = overrideType(name, table) || item.type;
         moved += 1;
+        changed = true;
       }
-      if (item.favorite === true && same.favorite !== true) same.favorite = true;
+      if (item.favorite === true && same.favorite !== true) {
+        same.favorite = true;
+        changed = true;
+      }
       skipped += 1;
       if (same.id && !dupIds.includes(same.id)) dupIds.push(same.id);
       return;
@@ -104,9 +116,10 @@ export function addRows(
     seen.push(item);
     ids.push(item.id);
     added += 1;
+    changed = true;
   });
 
-  return { items: seen, added, skipped, ids, dupIds, moved };
+  return { items: seen, added, skipped, ids, dupIds, moved, changed };
 }
 
 export function reclassifyStored(items: Plan[], table: TypeOverrides) {

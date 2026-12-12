@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { experience, projects, site, strengths } from "@/lib/site-content";
+import { HudStage } from "./hud-stage";
 import { Reveal } from "./reveal";
 import { SiteCard } from "./site-card";
 
@@ -14,21 +15,7 @@ export function HomeView() {
 
   return (
     <>
-      <section className="site-hero">
-        <p className="site-eyebrow site-rise site-rise-1">PERSONAL SITE</p>
-        <h1 className="site-rise site-rise-2">
-          <Link href="/profile">{site.name}</Link>
-        </h1>
-        <p className="site-role site-rise site-rise-3">{site.role}</p>
-        <div className="site-actions site-rise site-rise-4">
-          <Link href="/profile" className="site-btn site-btn-primary">
-            关于我
-          </Link>
-          <Link href="/projects" className="site-text-link">
-            查看项目 <span aria-hidden="true">›</span>
-          </Link>
-        </div>
-      </section>
+      <HudStage />
 
       <section className="site-section">
         <Reveal>

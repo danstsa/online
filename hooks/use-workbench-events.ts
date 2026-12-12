@@ -123,11 +123,19 @@ export function useWorkbenchEvents(events: Events) {
         }
         return;
       }
+      const activeCardId = () => {
+        if (hoverRef.current) return hoverRef.current;
+        const active = document.activeElement;
+        if (active instanceof Element) {
+          return active.closest("article.card[data-id]")?.getAttribute("data-id") || null;
+        }
+        return null;
+      };
       if ((event.key === "Delete" || event.key === "Backspace") && !event.metaKey && !event.ctrlKey && !event.altKey) {
         const target = event.target;
         if (target instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return;
         if (compareRef.current || confirmRef.current || editingRef.current || trashOpenRef.current || menuRef.current) return;
-        const id = hoverRef.current;
+        const id = activeCardId();
         if (!id) return;
         event.preventDefault();
         askDeleteRef.current(id);
@@ -155,7 +163,7 @@ export function useWorkbenchEvents(events: Events) {
           const selectedText = window.getSelection();
           const chosen = selectedText && !selectedText.isCollapsed ? selectedText.toString() : "";
           if (!chosen) {
-            const id = hoverRef.current;
+            const id = activeCardId();
             if (id) {
               event.preventDefault();
               copyActionRef.current(id);

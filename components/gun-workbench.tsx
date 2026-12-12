@@ -19,7 +19,7 @@ import { normalizePrice } from "@/lib/prices";
 import { cloneSnapshot, restoreFromBackup } from "@/lib/restore";
 import { decodeShare, encodeShare, partialShareFile, shareTooLong } from "@/lib/share";
 import { backupIsDue, markBackedUp, snoozeBackup } from "@/lib/storage";
-import { freshTrash, stashPlans } from "@/lib/trash";
+import { freshTrash } from "@/lib/trash";
 import type { BackupFile, Plan, PriceBand, ViewState } from "@/lib/types";
 import { useWorkbenchEvents } from "@/hooks/use-workbench-events";
 import { useWorkbenchStore, type WorkbenchBridge } from "@/hooks/use-workbench-store";
@@ -35,6 +35,7 @@ import { ToastBar } from "./toast-bar";
 import { TrashBoard } from "./trash-board";
 
 const EMPTY_PLANS: Plan[] = [];
+const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 
 type ConfirmState = {
   title: string;
@@ -57,7 +58,6 @@ export function GunWorkbench() {
   const bridgeRef = useRef<WorkbenchBridge | null>(null);
   const {
     items,
-    setItems,
     gunFavs,
     typeOverrides,
     trash,
@@ -75,7 +75,6 @@ export function GunWorkbench() {
     staleRef,
     unsavedRef,
     showToast,
-    persistItems,
     commitItems,
     persistFavs,
     persistTypes,
@@ -83,6 +82,7 @@ export function GunWorkbench() {
     undo,
     redo,
     removeIds,
+    clearAllItems,
     restoreTrash,
     purgeTrash,
   } = useWorkbenchStore(bridgeRef);
@@ -126,12 +126,13 @@ export function GunWorkbench() {
   const toastActionRef = useRef<(text: string, undo?: boolean) => void>(() => {});
 
   const reveal = (ids: string[]) => {
+    window.clearTimeout(searchTimer.current);
     const targets = ids.map((id) => itemsRef.current.find((item) => item.id === id)).filter((item): item is Plan => !!item);
     if (!targets.length) return [];
     const result = ensureVisible(targets, viewRef.current, favRef.current);
     setCategory(result.view.category);
     setQuery(result.view.query);
-    if (!result.view.query) setQueryInput("");
+    setQueryInput(result.view.query);
     setFavOnly(result.view.favOnly);
     setPriceBand(result.view.priceBand);
     viewRef.current = result.view;
@@ -162,7 +163,7 @@ export function GunWorkbench() {
 
   const publish = (rows: unknown[], verb: string, summarize: boolean) => {
     const result = addRows(itemsRef.current, rows, typeRef.current);
-    commitItems(result.items);
+    if (result.changed && !commitItems(result.items)) return null;
     finishMerge(result, verb, summarize);
     return result;
   };
@@ -173,13 +174,23 @@ export function GunWorkbench() {
       showToast("导入失败：不是方案数组");
       return false;
     }
-    let favs = favRef.current;
-    let types = typeRef.current;
-    if (isBackup(data)) {
+    if (staleRef.current) {
+      showToast("其他标签页已改过数据，请先刷新，避免覆盖");
+      return false;
+    }
+    const prevFavs = favRef.current;
+    const prevTypes = typeRef.current;
+    const backupInput = isBackup(data);
+    let favs = prevFavs;
+    let types = prevTypes;
+    if (backupInput) {
       favs = mergeGunFavorites(favs, data.gunFavorites);
       types = mergeTypeOverrides(types, data.typeOverrides);
-      persistFavs(favs);
-      persistTypes(types);
+      if (!persistFavs(favs)) return false;
+      if (!persistTypes(types)) {
+        persistFavs(prevFavs, true);
+        return false;
+      }
     }
     if (!rows.length) {
       const line = formatSummary(itemsRef.current, favs);
@@ -189,7 +200,13 @@ export function GunWorkbench() {
       return true;
     }
     const result = addRows(itemsRef.current, rows, types);
-    commitItems(result.items);
+    if (result.changed && !commitItems(result.items)) {
+      if (backupInput) {
+        persistFavs(prevFavs, true);
+        persistTypes(prevTypes, true);
+      }
+      return false;
+    }
     finishMerge(result, "已导入", true);
     done?.();
     return true;
@@ -200,13 +217,15 @@ export function GunWorkbench() {
       showToast("导入失败：不是完整备份，没有覆盖本地数据");
       return;
     }
+    if (staleRef.current) {
+      showToast("其他标签页已改过数据，请先刷新，避免覆盖");
+      return;
+    }
     const snapshot = cloneSnapshot(itemsRef.current, favRef.current, typeRef.current);
     const restored = restoreFromBackup(data, typeRef.current);
-    itemsRef.current = restored.items;
-    setItems(restored.items);
-    const saved = persistItems(restored.items);
-    persistFavs(restored.gunFavorites, true);
-    persistTypes(restored.typeOverrides, true);
+    if (!commitItems(restored.items)) return;
+    const favOk = persistFavs(restored.gunFavorites, true);
+    const typeOk = persistTypes(restored.typeOverrides, true);
     try {
       markBackedUp(localStorage);
     } catch {
@@ -216,8 +235,11 @@ export function GunWorkbench() {
     undoRef.current = { batch: null, snapshot, added: null, restored: null };
     const line = formatSummary(restored.items, restored.gunFavorites);
     setSummary(line);
-    const base = saved ? `已恢复 ${restored.items.length} 套方案` : `已恢复 ${restored.items.length} 套，但还没保存到本机`;
-    showToast(`${base}。${line}`, true);
+    if (!favOk || !typeOk) {
+      showToast(`主列表已恢复 ${restored.items.length} 套，但收藏或分类记忆未写入本机，请立即导出。${line}`, true);
+      return;
+    }
+    showToast(`已恢复 ${restored.items.length} 套方案。${line}`, true);
   };
 
   const importRows = (text: string, mode: "merge" | "restore") => {
@@ -271,7 +293,7 @@ export function GunWorkbench() {
       return false;
     }
     const result = publish(rows, "已生成", false);
-    return result.added > 0 || result.skipped > 0;
+    return !!result && (result.added > 0 || result.skipped > 0);
   };
 
   const ingestFromBox = () => {
@@ -394,7 +416,10 @@ export function GunWorkbench() {
   };
 
   const commitNote = (id: string, value: string) => {
+    const current = itemsRef.current.find((item) => item.id === id);
+    if (!current) return;
     const note = value.trim();
+    if ((current.note || "") === note) return;
     commitItems(itemsRef.current.map((item) => (item.id === id ? { ...item, note } : item)));
   };
 
@@ -425,9 +450,10 @@ export function GunWorkbench() {
     const prevPrice = current.price || "";
     const renamed = itemsRef.current.map((item) => (item.id === current.id ? { ...item, name, code, price, note } : item));
     const remembered = rememberType(name, type, renamed, typeRef.current);
-    persistTypes(remembered.typeOverrides);
-    commitItems(remembered.items);
+    if (!commitItems(remembered.items)) return;
+    const typeOk = persistTypes(remembered.typeOverrides);
     setEditingId(null);
+    if (!typeOk) return;
     if (prevName !== name || prevType !== type || prevPrice !== price) {
       const notes = reveal([current.id]);
       showToast(notes.length ? `已保存。${notes.join("。")}` : `已将「${name}」记为${TYPE_NAME[type]}，后续同名会沿用`);
@@ -447,8 +473,8 @@ export function GunWorkbench() {
       onOk: (type) => {
         if (!type) return;
         const remembered = rememberType(name, type, itemsRef.current, typeRef.current);
-        persistTypes(remembered.typeOverrides);
-        commitItems(remembered.items);
+        if (!commitItems(remembered.items)) return;
+        if (!persistTypes(remembered.typeOverrides)) return;
         showToast(`已将「${name}」记为${TYPE_NAME[type] || "特殊"}，后续同名会沿用`);
       },
     });
@@ -528,7 +554,7 @@ export function GunWorkbench() {
     favRef.current = gunFavs;
     typeRef.current = typeOverrides;
     viewRef.current = { category, query, favOnly, priceBand };
-    staleRef.current = stale;
+    if (stale) staleRef.current = true;
     unsavedRef.current = unsaved;
     menuRef.current = menuOpen;
     confirmRef.current = confirm;
@@ -685,7 +711,7 @@ export function GunWorkbench() {
             okClass: "btn-danger",
             onOk: () => {
               const result = retypeUnlocked(itemsRef.current, typeRef.current);
-              if (result.changed) commitItems(result.items);
+              if (result.changed && !commitItems(result.items)) return;
               showToast(result.changed ? `已更新 ${result.changed} 条分类` : "没有需要更新的分类");
             },
           });
@@ -699,11 +725,7 @@ export function GunWorkbench() {
             okLabel: "清空",
             okClass: "btn-danger",
             onOk: () => {
-              const entries = itemsRef.current.map((item, index) => ({ index, item: { ...item } }));
-              commitItems([]);
-              persistTrash(stashPlans(trashRef.current, entries, Date.now()));
-              undoRef.current = { batch: entries, snapshot: null, added: null, restored: null };
-              showToast("已清空全部方案", true);
+              clearAllItems();
             },
           });
         }}
@@ -740,6 +762,10 @@ export function GunWorkbench() {
               importMode.current = "merge";
               input.value = "";
               if (!file) return;
+              if (file.size > MAX_IMPORT_BYTES) {
+                showToast("导入失败：文件超过 10MB");
+                return;
+              }
               const reader = new FileReader();
               reader.onload = () => {
                 try {
@@ -802,7 +828,20 @@ export function GunWorkbench() {
           {trashOpen ? (
             <TrashBoard
               entries={trash}
-              onRestore={restoreTrash}
+              onRestore={(ids) => {
+                const res = restoreTrash(ids);
+                if (!res.ok && res.conflicts?.length) {
+                  setConfirm({
+                    title: "恢复冲突",
+                    text: `主库中已存在 ${res.conflicts.length} 条同 ID 方案，请选择恢复方式（保留两份会生成新 ID）。`,
+                    okLabel: "覆盖主库",
+                    okClass: "btn-danger",
+                    altLabel: "保留两份",
+                    onAlt: () => restoreTrash(ids, "已恢复", "duplicate"),
+                    onOk: () => restoreTrash(ids, "已覆盖恢复", "overwrite"),
+                  });
+                }
+              }}
               onPurge={(ids) => {
                 setConfirm({
                   title: "彻底删除",

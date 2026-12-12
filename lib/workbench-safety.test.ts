@@ -1,0 +1,183 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { rowsFrom } from "./backup";
+import { SEED_VERSION_KEY, STORAGE_KEY } from "./catalog";
+import { groupPlans } from "./filters";
+import { addRows } from "./plans";
+import { displayPrice, normalizePrice } from "./prices";
+import { restoreFromBackup } from "./restore";
+import { bootFromStorage, readPlans, writePlans } from "./storage";
+import { dropTrash, readTrash, stashPlans, writeTrash } from "./trash";
+import type { BackupFile, Plan } from "./types";
+
+function memoryStore(opts?: { failOnKey?: string }) {
+  const map = new Map<string, string>();
+  return {
+    map,
+    getItem: (key: string) => (map.has(key) ? map.get(key)! : null),
+    setItem: (key: string, value: string) => {
+      if (opts?.failOnKey && key === opts.failOnKey) {
+        throw new Error("QuotaExceededError");
+      }
+      map.set(key, String(value));
+    },
+  };
+}
+
+test("bootFromStorage does not mark seed version when writePlans fails (quota)", () => {
+  const store = memoryStore({ failOnKey: STORAGE_KEY });
+  const first = bootFromStorage(store);
+  assert.equal(first.unsaved, true);
+  assert.equal(store.getItem(SEED_VERSION_KEY), null);
+
+  // Next boot with healthy storage can still seed properly
+  const healthy = memoryStore();
+  const second = bootFromStorage(healthy);
+  assert.equal(second.unsaved, false);
+  assert.ok(second.items.length > 0);
+  assert.ok(healthy.getItem(SEED_VERSION_KEY) !== null);
+});
+
+test("rowsFrom and addRows reject malformed nested object fields", () => {
+  const payload = [
+    { name: { unexpected: true }, code: "VALID123456" },
+    { name: "AKM", code: { nested: 1 } },
+    { name: "M4A1", code: "GOODCODE1234", note: { bad: true } },
+    { name: "MP5", code: "GOODCODE5678", price: "25w", note: "稳稳压枪" },
+  ];
+  const rows = rowsFrom(payload);
+  assert.ok(rows !== null);
+  assert.equal(rows.length, 1);
+  assert.equal((rows[0] as { name: string }).name, "MP5");
+
+  const merged = addRows([], payload, {});
+  assert.equal(merged.added, 1);
+  assert.equal(merged.items[0].name, "MP5");
+  assert.equal(typeof merged.items[0].name, "string");
+});
+
+test("readPlans and restoreFromBackup sanitize corrupted entries safely", () => {
+  const store = memoryStore();
+  store.setItem(
+    STORAGE_KEY,
+    JSON.stringify([
+      null,
+      "bad-string",
+      { name: { obj: true }, code: "ABC" },
+      { id: "p1", name: "AKM", type: "ar", code: "CODE1", price: "10w", note: "ok", favorite: true, createdAt: 10 },
+    ])
+  );
+  const plans = readPlans(store);
+  assert.equal(plans.length, 2);
+  assert.equal(plans[0].name, "未识别");
+  assert.equal(plans[1].name, "AKM");
+
+  const backup: BackupFile = {
+    version: 1,
+    exportedAt: "2026-12-12T00:00:00Z",
+    items: [
+      { id: "x", name: { bad: 1 } as unknown as string, type: "ar", code: "C1", price: "", note: "", favorite: false, createdAt: 1 },
+      { id: "y", name: "M4A1", type: "ar", code: "C2", price: "30w", note: "满改", favorite: true, createdAt: 2 },
+    ],
+    gunFavorites: { M4A1: true },
+    typeOverrides: { M4A1: "ar" },
+  };
+  const restored = restoreFromBackup(backup, {});
+  assert.equal(restored.items.length, 1);
+  assert.equal(restored.items[0].name, "M4A1");
+});
+
+test("trash stash/drop and quota failure leave main plans & trash consistent", () => {
+  const planA: Plan = {
+    id: "id-a",
+    name: "AKM",
+    type: "ar",
+    code: "CODE-A",
+    price: "20w",
+    note: "A",
+    favorite: false,
+    createdAt: 1,
+  };
+  const store = memoryStore({ failOnKey: "delta-gun-trash-v1" });
+  assert.equal(writePlans(store, [planA]), true);
+
+  // Simulate trash write failure -> caller rolls back plans
+  const now = Date.now();
+  const trashed = stashPlans([], [{ index: 0, item: planA }], now);
+  const trashOk = writeTrash(store, trashed);
+  assert.equal(trashOk, false);
+  assert.equal(readTrash(store, now).length, 0);
+
+  // Healthy store supports stash and drop
+  const healthy = memoryStore();
+  assert.equal(writeTrash(healthy, trashed), true);
+  assert.equal(readTrash(healthy, now).length, 1);
+  const dropped = dropTrash(trashed, ["id-a"]);
+  assert.equal(dropped.length, 0);
+});
+
+test("bare number prices default to w/万 while preserving explicit units and blank", () => {
+  assert.equal(normalizePrice("22"), "22w");
+  assert.equal(normalizePrice(" 22.5 "), "22.5w");
+  assert.equal(normalizePrice("22w"), "22w");
+  assert.equal(normalizePrice("22万"), "22w");
+  assert.equal(normalizePrice("500k"), "500k");
+  assert.equal(normalizePrice(""), "");
+  assert.equal(normalizePrice("   "), "");
+  assert.deepEqual(displayPrice("30"), { text: "30", unit: "万", empty: false, raw: false });
+  assert.deepEqual(displayPrice("22w"), { text: "22", unit: "万", empty: false, raw: false });
+});
+
+test("addRows sets changed=true when duplicate code upgrades name or favorite", () => {
+  const existing: Plan[] = [
+    {
+      id: "p1",
+      name: "未识别",
+      type: "other",
+      code: "DUPCODE-123",
+      price: "20w",
+      note: "",
+      favorite: false,
+      createdAt: 1,
+    },
+  ];
+  const merged = addRows(existing, [{ name: "AKM", code: "DUPCODE-123", favorite: true }], {});
+  assert.equal(merged.added, 0);
+  assert.equal(merged.changed, true);
+  assert.equal(merged.items[0].name, "AKM");
+  assert.equal(merged.items[0].favorite, true);
+
+  const unchanged = addRows(merged.items, [{ name: "AKM", code: "DUPCODE-123" }], {});
+  assert.equal(unchanged.added, 0);
+  assert.equal(unchanged.changed, false);
+});
+
+test("restoreFromBackup deduplicates duplicate ids and rejects non-string/number price", () => {
+  const backup: BackupFile = {
+    version: 1,
+    exportedAt: "2026-12-12T00:00:00Z",
+    items: [
+      { id: "bad-row", name: "AKM", type: "ar", code: "C0", price: { bad: true } as unknown as string, note: "", favorite: false, createdAt: 1 },
+      { id: "dup", name: "AKM", type: "ar", code: "C1", price: "20", note: "", favorite: false, createdAt: 1 },
+      { id: "dup", name: "M4A1", type: "ar", code: "C2", price: 25 as unknown as string, note: "", favorite: false, createdAt: 2 },
+    ],
+    gunFavorites: {},
+    typeOverrides: {},
+  };
+  const restored = restoreFromBackup(backup, {});
+  assert.equal(restored.items.length, 2);
+  assert.notEqual(restored.items[0].id, restored.items[1].id);
+  assert.equal(restored.items[0].price, "20w");
+  assert.equal(restored.items[1].price, "25w");
+});
+
+test("groupPlans handles :: inside gun names without truncating suffix", () => {
+  const plans: Plan[] = [
+    { id: "1", name: "AKM::B", type: "ar", code: "C1", price: "", note: "", favorite: false, createdAt: 1 },
+    { id: "2", name: "AKM::A", type: "ar", code: "C2", price: "", note: "", favorite: false, createdAt: 2 },
+  ];
+  const groups = groupPlans(plans, {});
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].name, "AKM::A");
+  assert.equal(groups[1].name, "AKM::B");
+});

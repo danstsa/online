@@ -30,9 +30,21 @@ export function classifyPaste(text: string): PasteKind {
   return { kind: "codes", text: trimmed };
 }
 
+function isValidImportRow(row: unknown): row is Record<string, unknown> {
+  if (!row || typeof row !== "object" || Array.isArray(row)) return false;
+  const r = row as Record<string, unknown>;
+  const textKeys = ["id", "name", "type", "code", "note"] as const;
+  for (const key of textKeys) {
+    if (r[key] !== undefined && typeof r[key] !== "string") return false;
+  }
+  if (r.price !== undefined && typeof r.price !== "string" && typeof r.price !== "number") return false;
+  if (r.favorite !== undefined && typeof r.favorite !== "boolean") return false;
+  return typeof r.code === "string" || typeof r.name === "string";
+}
+
 export function rowsFrom(data: unknown) {
-  if (Array.isArray(data)) return data.filter((row) => row && typeof row === "object");
-  if (isBackup(data)) return data.items.filter((row) => row && typeof row === "object");
+  if (Array.isArray(data)) return data.filter(isValidImportRow);
+  if (isBackup(data)) return data.items.filter(isValidImportRow);
   return null;
 }
 

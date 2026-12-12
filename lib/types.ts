@@ -46,6 +46,7 @@ export type AddResult = {
   ids: string[];
   dupIds: string[];
   moved: number;
+  changed: boolean;
 };
 
 export type RemovalEntry = {

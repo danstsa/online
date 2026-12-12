@@ -12,7 +12,18 @@ export function CategoryAside({
 }) {
   return (
     <aside>
-      <div className="aside-label">WEAPON CLASS</div>
+      <div className="aside-head">
+        <div className="aside-label">WEAPON CLASS</div>
+        <svg className="aside-radar" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <circle cx="18" cy="18" r="15" stroke="rgba(56,217,245,0.28)" strokeWidth="1.2" />
+          <circle cx="18" cy="18" r="9" stroke="rgba(167,139,250,0.32)" strokeWidth="1" strokeDasharray="2 2" />
+          <g className="radar-sweep-sm">
+            <path d="M18 18 L18 5 A13 13 0 0 1 29 11 Z" fill="rgba(56,217,245,0.25)" />
+            <path d="M18 18 L29 11" stroke="#38d9f5" strokeWidth="1.4" strokeLinecap="round" />
+          </g>
+          <circle cx="18" cy="18" r="2" fill="#38d9f5" />
+        </svg>
+      </div>
       <div id="cats">
         {TYPES.map((type) => (
           <button

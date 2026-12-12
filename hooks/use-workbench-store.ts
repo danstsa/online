@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type RefObject } from "react";
-import { GUN_FAV_KEY, TYPE_OVERRIDE_KEY } from "@/lib/catalog";
+import { GUN_FAV_KEY, TYPE_OVERRIDE_KEY, uid } from "@/lib/catalog";
 import { removalEntries } from "@/lib/restore";
 import { bootFromStorage, writeJson, writePlans } from "@/lib/storage";
 import { dropTrash, readTrash, stashPlans, writeTrash } from "@/lib/trash";
@@ -20,7 +20,7 @@ export type RedoState =
   | { kind: "stash"; entries: TrashEntry[] }
   | { kind: "insert"; entries: { index: number; item: Plan }[] }
   | { kind: "snapshot"; snapshot: Snapshot }
-  | { kind: "restore"; entries: TrashEntry[] };
+  | { kind: "restore"; entries: TrashEntry[]; mode: "overwrite" | "duplicate" };
 
 export type WorkbenchBridge = {
   reveal: (ids: string[]) => string[];
@@ -76,6 +76,11 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
   const trashRef = useRef(trash);
   const toastTimer = useRef(0);
 
+  const markUnsaved = (flag: boolean) => {
+    unsavedRef.current = flag;
+    setUnsaved(flag);
+  };
+
   const showToast = (text: string, undo = false, keepUndo = false) => {
     if (!undo && !keepUndo) undoRef.current = emptyUndo();
     setToast({ text, undo });
@@ -87,67 +92,86 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
   };
 
   const persistItems = (next: Plan[]) => {
-    redoRef.current = null;
     if (staleRef.current) {
       showToast("其他标签页已改过数据，请先刷新，避免覆盖");
       return false;
     }
     const ok = writePlans(localStorage, next);
-    setUnsaved(!ok);
-    if (!ok) showToast("还没保存到本机，请立即导出");
+    markUnsaved(!ok);
+    if (!ok) {
+      showToast("还没保存到本机，请立即导出");
+      return false;
+    }
+    redoRef.current = null;
     setBackupClock((value) => value + 1);
-    return ok;
+    return true;
   };
 
   const commitItems = (next: Plan[]) => {
+    if (!persistItems(next)) return false;
     itemsRef.current = next;
     setItems(next);
-    return persistItems(next);
+    return true;
+  };
+
+  const rollbackItems = (prev: Plan[]) => {
+    const ok = writePlans(localStorage, prev);
+    itemsRef.current = prev;
+    setItems(prev);
+    markUnsaved(true);
+    if (!ok) showToast("列表没能写回本机，请马上导出，不要刷新页面");
+    return ok;
   };
 
   const persistFavs = (next: GunFavorites, silent = false) => {
-    redoRef.current = null;
-    favRef.current = next;
-    setGunFavs(next);
     if (staleRef.current) {
       if (!silent) showToast("其他标签页已改过数据，请先刷新，避免覆盖");
       return false;
     }
     const ok = writeJson(localStorage, GUN_FAV_KEY, next);
     if (!ok) {
-      setUnsaved(true);
+      markUnsaved(true);
       if (!silent) showToast("还没保存到本机，枪组收藏请立即导出");
+      return false;
     }
-    return ok;
+    redoRef.current = null;
+    favRef.current = next;
+    setGunFavs(next);
+    return true;
   };
 
   const persistTypes = (next: TypeOverrides, silent = false) => {
-    redoRef.current = null;
-    typeRef.current = next;
-    setTypeOverrides(next);
     if (staleRef.current) {
       if (!silent) showToast("其他标签页已改过数据，请先刷新，避免覆盖");
       return false;
     }
     const ok = writeJson(localStorage, TYPE_OVERRIDE_KEY, next);
     if (!ok) {
-      setUnsaved(true);
+      markUnsaved(true);
       if (!silent) showToast("还没保存到本机，类型记忆请立即导出");
+      return false;
     }
-    return ok;
+    redoRef.current = null;
+    typeRef.current = next;
+    setTypeOverrides(next);
+    return true;
   };
 
   const persistTrash = (next: TrashEntry[]) => {
-    redoRef.current = null;
-    trashRef.current = next;
-    setTrash(next);
     if (staleRef.current) {
       showToast("其他标签页已改过数据，请先刷新，避免覆盖");
       return false;
     }
     const ok = writeTrash(localStorage, next);
-    if (!ok) showToast("回收站没能保存到本机");
-    return ok;
+    if (!ok) {
+      markUnsaved(true);
+      showToast("回收站没能保存到本机");
+      return false;
+    }
+    redoRef.current = null;
+    trashRef.current = next;
+    setTrash(next);
+    return true;
   };
 
   const applySnapshot = (snap: Snapshot) => {
@@ -156,11 +180,14 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
       gunFavorites: { ...snap.gunFavorites },
       typeOverrides: { ...snap.typeOverrides },
     };
-    itemsRef.current = next.items;
-    setItems(next.items);
-    persistItems(next.items);
-    persistFavs(next.gunFavorites, true);
-    persistTypes(next.typeOverrides, true);
+    if (!commitItems(next.items)) return false;
+    const favOk = persistFavs(next.gunFavorites, true);
+    const typeOk = persistTypes(next.typeOverrides, true);
+    if (!favOk || !typeOk) {
+      showToast("部分数据没能保存到本机，请立即导出");
+      return false;
+    }
+    return true;
   };
 
   const undo = () => {
@@ -170,10 +197,17 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
     if (current.restored?.length) {
       const entries = current.restored.map((entry) => ({ ...entry, item: { ...entry.item } }));
       const ids = new Set(entries.map((entry) => entry.item.id));
+      const prevItems = itemsRef.current;
+      const nextItems = current.snapshot
+        ? current.snapshot.items.map((item) => ({ ...item }))
+        : prevItems.filter((item) => !ids.has(item.id));
+      if (!commitItems(nextItems)) return;
+      if (!persistTrash(mergeTrashEntries(trashRef.current, entries))) {
+        rollbackItems(prevItems);
+        return;
+      }
       undoRef.current = emptyUndo();
-      commitItems(itemsRef.current.filter((item) => !ids.has(item.id)));
-      persistTrash(mergeTrashEntries(trashRef.current, entries));
-      redoRef.current = { kind: "restore", entries };
+      redoRef.current = { kind: "restore", entries, mode: current.snapshot ? "overwrite" : "duplicate" };
       ui.setTrashOpen(true);
       setToast(null);
       showToast(`已撤回 ${entries.length} 条恢复`);
@@ -182,9 +216,9 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
     if (current.added?.length) {
       const entries = removalEntries(itemsRef.current, current.added);
       const ids = new Set(current.added);
+      if (!commitItems(itemsRef.current.filter((item) => !ids.has(item.id)))) return;
       undoRef.current = emptyUndo();
       if (ui.getEditingId() && ids.has(ui.getEditingId() as string)) ui.setEditingId(null);
-      commitItems(itemsRef.current.filter((item) => !ids.has(item.id)));
       redoRef.current = { kind: "insert", entries };
       setToast(null);
       showToast(`已撤回 ${entries.length} 条新增`);
@@ -196,8 +230,8 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
         gunFavorites: { ...favRef.current },
         typeOverrides: { ...typeRef.current },
       };
+      if (!applySnapshot(current.snapshot)) return;
       undoRef.current = emptyUndo();
-      applySnapshot(current.snapshot);
       redoRef.current = { kind: "snapshot", snapshot: after };
       ui.setTrashOpen(false);
       setToast(null);
@@ -207,13 +241,17 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
     const entries = current.batch.slice().sort((a, b) => a.index - b.index);
     const ids = entries.map((entry) => entry.item.id);
     const trashed = trashRef.current.filter((entry) => ids.includes(entry.item.id)).map((entry) => ({ ...entry, item: { ...entry.item } }));
-    undoRef.current = emptyUndo();
-    const next = itemsRef.current.slice();
+    const prevItems = itemsRef.current;
+    const next = prevItems.slice();
     entries.forEach(({ index, item }) => {
       next.splice(Math.min(index, next.length), 0, item);
     });
-    commitItems(next);
-    persistTrash(dropTrash(trashRef.current, ids));
+    if (!commitItems(next)) return;
+    if (!persistTrash(dropTrash(trashRef.current, ids))) {
+      rollbackItems(prevItems);
+      return;
+    }
+    undoRef.current = emptyUndo();
     redoRef.current = {
       kind: "stash",
       entries: trashed.length ? trashed : entries.map((entry) => ({ item: { ...entry.item }, deletedAt: Date.now(), index: entry.index })),
@@ -224,26 +262,62 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
     if (notes.length) showToast(notes.join("。"));
   };
 
-  const restoreTrash = (ids: string[], verb = "已恢复") => {
+  const restoreTrash = (
+    ids: string[],
+    verb = "已恢复",
+    conflictMode?: "overwrite" | "duplicate",
+  ): { ok: boolean; conflicts?: TrashEntry[] } => {
+    if (staleRef.current) {
+      showToast("其他标签页已改过数据，请先刷新，避免覆盖");
+      return { ok: false };
+    }
     const picked = trashRef.current.filter((entry) => ids.includes(entry.item.id));
-    if (!picked.length) return;
-    const next = itemsRef.current.slice();
+    if (!picked.length) return { ok: false };
+    const existingIds = new Set(itemsRef.current.map((item) => item.id));
+    const conflicts = picked.filter((entry) => existingIds.has(entry.item.id));
+    if (conflicts.length > 0 && !conflictMode) {
+      return { ok: false, conflicts };
+    }
+    const prevItems = itemsRef.current;
+    const prevSnapshotItems = conflictMode === "overwrite" ? prevItems.map((item) => ({ ...item })) : null;
+    const next = prevItems.slice();
+    const restoredEntries: TrashEntry[] = [];
     picked
       .slice()
       .sort((a, b) => a.index - b.index)
       .forEach((entry) => {
-        if (next.some((item) => item.id === entry.item.id)) return;
-        next.splice(Math.min(Math.max(entry.index, 0), next.length), 0, { ...entry.item });
+        const existingIndex = next.findIndex((item) => item.id === entry.item.id);
+        if (existingIndex >= 0) {
+          if (conflictMode === "overwrite") {
+            const copy = { ...entry.item };
+            next[existingIndex] = copy;
+            restoredEntries.push({ ...entry, item: copy });
+          } else {
+            const copy = { ...entry.item, id: uid() };
+            next.splice(Math.min(Math.max(entry.index, 0), next.length), 0, copy);
+            restoredEntries.push({ ...entry, item: copy });
+          }
+          return;
+        }
+        const copy = { ...entry.item };
+        next.splice(Math.min(Math.max(entry.index, 0), next.length), 0, copy);
+        restoredEntries.push({ ...entry, item: copy });
       });
-    commitItems(next);
-    persistTrash(dropTrash(trashRef.current, ids));
+    if (!commitItems(next)) return { ok: false };
+    if (!persistTrash(dropTrash(trashRef.current, ids))) {
+      rollbackItems(prevItems);
+      return { ok: false };
+    }
     undoRef.current = {
       batch: null,
-      snapshot: null,
+      snapshot: prevSnapshotItems
+        ? { items: prevSnapshotItems, gunFavorites: { ...favRef.current }, typeOverrides: { ...typeRef.current } }
+        : null,
       added: null,
-      restored: picked.map((entry) => ({ ...entry, item: { ...entry.item } })),
+      restored: restoredEntries,
     };
-    showToast(`${verb} ${picked.length} 条`, true);
+    showToast(`${verb} ${restoredEntries.length} 条`, true);
+    return { ok: true };
   };
 
   const redo = () => {
@@ -254,12 +328,16 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
     if (action.kind === "stash") {
       const ids = action.entries.map((entry) => entry.item.id);
       const idSet = new Set(ids);
+      const prevItems = itemsRef.current;
+      if (!commitItems(prevItems.filter((item) => !idSet.has(item.id)))) return;
+      if (!persistTrash(mergeTrashEntries(trashRef.current, action.entries))) {
+        rollbackItems(prevItems);
+        return;
+      }
       const editingId = ui.getEditingId();
       if (editingId && idSet.has(editingId)) ui.setEditingId(null);
       const hoverId = ui.getHoverId();
       if (hoverId && idSet.has(hoverId)) ui.setHoverId(null);
-      commitItems(itemsRef.current.filter((item) => !idSet.has(item.id)));
-      persistTrash(mergeTrashEntries(trashRef.current, action.entries));
       undoRef.current = {
         batch: action.entries.map((entry) => ({ index: entry.index, item: { ...entry.item } })),
         snapshot: null,
@@ -279,7 +357,7 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
           if (next.some((row) => row.id === item.id)) return;
           next.splice(Math.min(Math.max(index, 0), next.length), 0, { ...item });
         });
-      commitItems(next);
+      if (!commitItems(next)) return;
       undoRef.current = { batch: null, snapshot: null, added: action.entries.map((entry) => entry.item.id), restored: null };
       ui.setTrashOpen(false);
       const notes = ui.reveal(action.entries.map((entry) => entry.item.id));
@@ -293,32 +371,55 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
         gunFavorites: { ...favRef.current },
         typeOverrides: { ...typeRef.current },
       };
-      applySnapshot(action.snapshot);
+      if (!applySnapshot(action.snapshot)) return;
       undoRef.current = { batch: null, snapshot: before, added: null, restored: null };
       ui.setTrashOpen(false);
       showToast("已重做", true);
       return;
     }
-    restoreTrash(
+    const res = restoreTrash(
       action.entries.map((entry) => entry.item.id),
       "已重做，恢复",
+      action.mode,
     );
-    ui.setTrashOpen(false);
+    if (res.ok) ui.setTrashOpen(false);
   };
 
   const removeIds = (ids: string[], message: string) => {
     const entries = removalEntries(itemsRef.current, ids);
-    if (!entries.length) return;
+    if (!entries.length) return false;
     const ui = bridgeOf(bridge);
     const idSet = new Set(ids);
+    const prevItems = itemsRef.current;
+    if (!commitItems(prevItems.filter((item) => !idSet.has(item.id)))) return false;
+    if (!persistTrash(stashPlans(trashRef.current, entries, Date.now()))) {
+      rollbackItems(prevItems);
+      return false;
+    }
     const editingId = ui.getEditingId();
     if (editingId && idSet.has(editingId)) ui.setEditingId(null);
     const hoverId = ui.getHoverId();
     if (hoverId && idSet.has(hoverId)) ui.setHoverId(null);
-    commitItems(itemsRef.current.filter((item) => !idSet.has(item.id)));
-    persistTrash(stashPlans(trashRef.current, entries, Date.now()));
     undoRef.current = { batch: entries, snapshot: null, added: null, restored: null };
     showToast(message, true);
+    return true;
+  };
+
+  const clearAllItems = () => {
+    if (!itemsRef.current.length) return false;
+    const prevItems = itemsRef.current;
+    const entries = prevItems.map((item, index) => ({ index, item: { ...item } }));
+    if (!commitItems([])) return false;
+    if (!persistTrash(stashPlans(trashRef.current, entries, Date.now()))) {
+      rollbackItems(prevItems);
+      return false;
+    }
+    const ui = bridgeOf(bridge);
+    ui.setEditingId(null);
+    ui.setHoverId(null);
+    undoRef.current = { batch: entries, snapshot: null, added: null, restored: null };
+    showToast("已清空全部方案", true);
+    return true;
   };
 
   const forgetUndo = (ids: Set<string>) => {
@@ -333,10 +434,11 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
   };
 
   const purgeTrash = (ids: string[]) => {
-    if (!ids.length) return;
+    if (!ids.length) return false;
+    if (!persistTrash(dropTrash(trashRef.current, ids))) return false;
     forgetUndo(new Set(ids));
-    persistTrash(dropTrash(trashRef.current, ids));
     showToast(`已彻底删除 ${ids.length} 条`);
+    return true;
   };
 
   return {
@@ -346,7 +448,7 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
     typeOverrides,
     trash,
     unsaved,
-    setUnsaved,
+    setUnsaved: markUnsaved,
     toast,
     setToast,
     backupClock,
@@ -368,6 +470,7 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
     undo,
     redo,
     removeIds,
+    clearAllItems,
     restoreTrash,
     purgeTrash,
   };

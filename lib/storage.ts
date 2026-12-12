@@ -23,10 +23,18 @@ export function readPlans(storage: KeyValueStore): Plan[] {
   try {
     const parsed = JSON.parse(storage.getItem(STORAGE_KEY) || "[]");
     if (!Array.isArray(parsed)) return [];
-    return parsed.map((item) => ({
-      ...item,
-      favorite: item?.favorite === true,
-    }));
+    return parsed
+      .filter((item): item is Record<string, unknown> => !!item && typeof item === "object" && !Array.isArray(item))
+      .map((item) => ({
+        id: typeof item.id === "string" ? item.id : "",
+        name: typeof item.name === "string" ? item.name : "未识别",
+        type: typeof item.type === "string" ? item.type : "other",
+        code: typeof item.code === "string" ? item.code : "",
+        price: typeof item.price === "string" ? item.price : "",
+        note: typeof item.note === "string" ? item.note : "",
+        favorite: item.favorite === true,
+        createdAt: typeof item.createdAt === "number" && Number.isFinite(item.createdAt) ? item.createdAt : 0,
+      }));
   } catch {
     return [];
   }
@@ -132,8 +140,11 @@ export function bootFromStorage(storage: KeyValueStore): BootResult {
       const seeded = addRows(items, parseBulk(SEED_TEXT), typeOverrides);
       items = seeded.items;
       seedAdded = seeded.added;
-      storage.setItem(SEED_VERSION_KEY, String(SEED_VERSION));
-      if (!writePlans(storage, items)) unsaved = true;
+      if (writePlans(storage, items)) {
+        storage.setItem(SEED_VERSION_KEY, String(SEED_VERSION));
+      } else {
+        unsaved = true;
+      }
     }
     const reclass = reclassifyStored(items, typeOverrides);
     items = reclass.items;

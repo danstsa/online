@@ -10,21 +10,38 @@ export function restoreFromBackup(
 ): { items: Plan[]; gunFavorites: GunFavorites; typeOverrides: TypeOverrides } {
   const now = deps?.now || (() => Date.now());
   const makeId = deps?.makeId || uid;
-  const items = data.items.filter((row) => row && typeof row === "object").map((row) => {
-    const known = dictionaryWeapon(row.name || "");
-    const name = known ? known.name : String(row.name || "").trim() || "未识别";
-    const code = String(row.code || "").trim();
-    return {
-      id: row.id ? String(row.id) : makeId(),
-      name,
-      type: keptType(row.type, name, code, tableForKept),
-      code,
-      price: normalizePrice(row.price || ""),
-      note: String(row.note || "").trim(),
-      favorite: row.favorite === true,
-      createdAt: row.createdAt || now(),
-    };
-  });
+  const seenIds = new Set<string>();
+  const items = data.items
+    .filter((row) => {
+      if (!row || typeof row !== "object" || Array.isArray(row)) return false;
+      const r = row as unknown as Record<string, unknown>;
+      return (
+        (r.name === undefined || typeof r.name === "string") &&
+        (r.type === undefined || typeof r.type === "string") &&
+        (r.code === undefined || typeof r.code === "string") &&
+        (r.note === undefined || typeof r.note === "string") &&
+        (r.id === undefined || typeof r.id === "string") &&
+        (r.price === undefined || typeof r.price === "string" || typeof r.price === "number")
+      );
+    })
+    .map((row) => {
+      const known = dictionaryWeapon(row.name || "");
+      const name = known ? known.name : String(row.name || "").trim() || "未识别";
+      const code = String(row.code || "").trim();
+      let id = row.id ? String(row.id) : makeId();
+      while (seenIds.has(id)) id = makeId();
+      seenIds.add(id);
+      return {
+        id,
+        name,
+        type: keptType(row.type, name, code, tableForKept),
+        code,
+        price: normalizePrice(row.price || ""),
+        note: String(row.note || "").trim(),
+        favorite: row.favorite === true,
+        createdAt: typeof row.createdAt === "number" && Number.isFinite(row.createdAt) ? row.createdAt : now(),
+      };
+    });
   const gunFavorites: GunFavorites = {};
   if (data.gunFavorites && typeof data.gunFavorites === "object" && !Array.isArray(data.gunFavorites)) {
     Object.entries(data.gunFavorites).forEach(([name, on]) => {

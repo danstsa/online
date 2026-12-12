@@ -1,10 +1,22 @@
+import os from "os";
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
 const scriptSrc = isDev ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'" : "script-src 'self' 'unsafe-inline'";
 
+function lanDevOrigins(): string[] {
+  const hosts = new Set<string>();
+  for (const entries of Object.values(os.networkInterfaces())) {
+    for (const entry of entries ?? []) {
+      if (entry.internal || entry.family !== "IPv4") continue;
+      hosts.add(entry.address);
+    }
+  }
+  return [...hosts];
+}
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  allowedDevOrigins: lanDevOrigins(),
   async headers() {
     return [
       {

@@ -52,7 +52,22 @@ function makeEl() {
 }
 
 function loadLegacy() {
-  const html = fs.readFileSync("/Users/danstsa/Desktop/change-gun-size/改枪码.html", "utf8");
+  const candidates = [
+    `${process.cwd()}/lib/fixtures/legacy-workbench.html`,
+    "/Users/danstsa/Desktop/change-gun-size/改枪码.html",
+  ];
+  let html = "";
+  for (const file of candidates) {
+    try {
+      if (fs.existsSync(file)) {
+        html = fs.readFileSync(file, "utf8");
+        break;
+      }
+    } catch {
+      /* 外部目录不可访问时按需跳过 legacy 对照测试 */
+    }
+  }
+  if (!html) return null;
   const start = html.lastIndexOf("<script>");
   const end = html.lastIndexOf("</script>");
   const script = html.slice(start + 8, end);
@@ -98,8 +113,8 @@ function sig(row: { name?: string; type?: string; code?: string; price?: string;
 
 const legacy = loadLegacy();
 
-test("seed catalog parses the same rows as the old page", () => {
-  const oldRows = (legacy.api.parseBulk as (text: string) => Record<string, string>[])(legacy.api.SEED_TEXT as string);
+test("seed catalog parses the same rows as the old page", { skip: !legacy }, () => {
+  const oldRows = (legacy!.api.parseBulk as (text: string) => Record<string, string>[])(legacy!.api.SEED_TEXT as string);
   const rows = parseBulk(SEED_TEXT);
   assert.equal(rows.length, oldRows.length);
   rows.forEach((row, index) => {
@@ -107,9 +122,9 @@ test("seed catalog parses the same rows as the old page", () => {
   });
 });
 
-test("first boot matches the old page seed result", () => {
+test("first boot matches the old page seed result", { skip: !legacy }, () => {
   const booted = bootFromStorage(memoryStore());
-  const oldItems = (legacy.api.state as { items: Plan[] }).items;
+  const oldItems = (legacy!.api.state as { items: Plan[] }).items;
   assert.equal(booted.items.length, oldItems.length);
   booted.items.forEach((item, index) => {
     assert.equal(sig(item), sig(oldItems[index]), `item ${index} ${item.name}`);
@@ -119,11 +134,11 @@ test("first boot matches the old page seed result", () => {
   assert.deepEqual(booted.typeOverrides, {});
 });
 
-test("price helpers match the old page", () => {
+test("price helpers match the old page", { skip: !legacy }, () => {
   const samples = ["", "30", "30w", "30W", "30万", "12k", "12K", "12千", "30000", "15000", "9999", "10000", "12.5万", "abc", "价格: 45万", "约30万", "30千"];
-  const oldNorm = legacy.api.normalizePrice as (value: string) => string;
-  const oldValue = legacy.api.priceValue as (value: string) => number;
-  const oldDisplay = legacy.api.displayPrice as (value: string) => { html: string; empty: boolean };
+  const oldNorm = legacy!.api.normalizePrice as (value: string) => string;
+  const oldValue = legacy!.api.priceValue as (value: string) => number;
+  const oldDisplay = legacy!.api.displayPrice as (value: string) => { html: string; empty: boolean };
   for (const sample of samples) {
     assert.equal(normalizePrice(sample), oldNorm(sample), `normalize ${sample}`);
     assert.equal(priceValue(sample), oldValue(sample), `value ${sample}`);
@@ -134,9 +149,9 @@ test("price helpers match the old page", () => {
   }
 });
 
-test("price bands use the same boundaries", () => {
-  const old = legacy.api.inPriceBand as (item: { price: string }) => boolean;
-  const state = legacy.api.state as { priceBand: string };
+test("price bands use the same boundaries", { skip: !legacy }, () => {
+  const old = legacy!.api.inPriceBand as (item: { price: string }) => boolean;
+  const state = legacy!.api.state as { priceBand: string };
   const bands = ["all", "none", "low", "mid", "high"] as const;
   const prices = ["", "29w", "30w", "60w", "60.1w", "30k", "abc"];
   for (const band of bands) {
@@ -203,9 +218,11 @@ test("classify, share round-trip and backup shape match", () => {
   assert.equal(decoded?.[0].note, "满改");
   assert.equal(decoded?.[0].favorite, true);
   assert.equal(decodeShare("DG1:@@@"), null);
-  const oldEncode = legacy.api.encodeShare as (items: Plan[]) => string;
-  const sample = [{ name: "M4A1", type: "ar", code: "ZZ", price: "1w", note: "备注", favorite: false }];
-  assert.equal(encodeShare(sample), oldEncode(sample as Plan[]));
+  if (legacy) {
+    const oldEncode = legacy.api.encodeShare as (items: Plan[]) => string;
+    const sample = [{ name: "M4A1", type: "ar", code: "ZZ", price: "1w", note: "备注", favorite: false }];
+    assert.equal(encodeShare(sample), oldEncode(sample as Plan[]));
+  }
 });
 
 test("chooseType prefers a remembered class", () => {

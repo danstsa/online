@@ -11,7 +11,7 @@ export function displayPrice(p: string | null | undefined): { text: string; unit
   const m = String(p).match(/^(\d+(?:\.\d+)?)([wWkK万千])?$/);
   if (!m) return { text: String(p), unit: "", empty: false, raw: true };
   const unit = m[2] ? String(m[2]).toLowerCase() : "";
-  const label = unit === "w" || unit === "万" ? "万" : unit === "k" || unit === "千" ? "千" : "";
+  const label = unit === "w" || unit === "万" ? "万" : unit === "k" || unit === "千" ? "千" : "万";
   return { text: m[1], unit: label, empty: false, raw: false };
 }
 
@@ -29,7 +29,7 @@ export function normalizePrice(raw: unknown) {
     const w = Number(n) / 10000;
     return (Number.isInteger(w) ? String(w) : w.toFixed(1)) + "w";
   }
-  return n + (u || "");
+  return n + "w";
 }
 
 export function extractPrice(text: string) {

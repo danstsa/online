@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 export function HeaderBar({
@@ -60,7 +61,9 @@ export function HeaderBar({
       <div className="head-glow" aria-hidden="true" />
       <div className="head-top">
         <div className="brand">
-          <div className="logo">Δ</div>
+          <Link href="/" className="logo" title="返回网站首页" aria-label="返回网站首页">
+            Δ
+          </Link>
           <div>
             <h1>三角洲改枪台</h1>
             <p>烽火地带改枪码台 · 自动分类归档</p>

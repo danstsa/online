@@ -44,6 +44,7 @@ export const site = {
 const archiveNav = [
   { href: "/", label: "概览" },
   { href: "/profile", label: "介绍" },
+  { href: "/tools", label: "工具箱" },
   { href: "/projects", label: "项目" },
   { href: "/strengths", label: "优势" },
   { href: "/contact", label: "联系" },
@@ -101,6 +102,10 @@ export const strengths: StrengthItem[] = [
 export const contact: ContactItem[] = [
   { label: "站点", value: "danstsa.top", href: "https://danstsa.top" },
   { label: "仓库", value: "danstsa/online", href: "https://github.com/danstsa/online" },
+  // 预留个人联系方式：填入真实信息并取消注释后，会自动显示在「联系」页面
+  // { label: "邮箱", value: "", href: "" },
+  // { label: "Bilibili", value: "", href: "" },
+  // { label: "微信 / QQ", value: "", href: "" },
 ];
 
 export function findExperience(id: string) {
@@ -110,3 +115,43 @@ export function findExperience(id: string) {
 export function findProject(slug: string) {
   return projects.find((item) => item.slug === slug) ?? null;
 }
+
+export type FeaturedProjectCard = {
+  code: string;
+  title: string;
+  href: string;
+  image: string;
+  alt: string;
+  progress: string;
+  tone: "cyan" | "violet";
+};
+
+export const featuredProjects: FeaturedProjectCard[] = [
+  {
+    code: "Project 01",
+    title: projects[0]?.name ?? "三角洲改枪台",
+    href: projects[0]?.href ?? "/games/delta",
+    image: "/images/project-neuralis.jpg",
+    alt: "三角洲改枪台神经网络视觉",
+    progress: "82%",
+    tone: "cyan",
+  },
+  {
+    code: "Project 02",
+    title: "工具聚合台",
+    href: "/tools",
+    image: "/images/project-quantum.jpg",
+    alt: "工具聚合台量子螺旋视觉",
+    progress: "88%",
+    tone: "violet",
+  },
+  {
+    code: "Project 03",
+    title: "本机持久化引擎",
+    href: `/strengths#${strengths[1]?.id ?? "local"}`,
+    image: "/images/project-kinetic.jpg",
+    alt: "本机持久化引擎机械齿轮视觉",
+    progress: "91%",
+    tone: "cyan",
+  },
+];

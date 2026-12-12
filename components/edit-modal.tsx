@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TYPES, dictionaryWeapon } from "@/lib/catalog";
 import { chooseType } from "@/lib/plans";
 import { normalizePrice } from "@/lib/prices";
@@ -23,22 +23,38 @@ export function EditModal({
   const [note, setNote] = useState(item?.note || "");
   const [code, setCode] = useState(item?.code || "");
   const nameAtFocus = useRef(item?.name || "");
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const open = !!item;
+
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    nameInputRef.current?.focus();
+    return () => {
+      prev?.focus();
+    };
+  }, [open]);
 
   return (
     <div
-      className={`overlay${item ? " show" : ""}`}
+      className={`overlay${open ? " show" : ""}`}
       id="editOverlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="editTitle"
+      aria-hidden={!open}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
       <div className="modal" style={{ width: "min(520px,100%)" }}>
-        <h3>编辑方案</h3>
+        <h3 id="editTitle">编辑方案</h3>
         <p className="sub">每条改枪码都可以单独改枪名、分类、价格和备注。</p>
         <div className="form-grid">
           <div>
-            <label>枪械名称</label>
+            <label htmlFor="editName">枪械名称</label>
             <input
+              ref={nameInputRef}
               className="field"
               id="editName"
               autoComplete="off"
@@ -59,7 +75,7 @@ export function EditModal({
             />
           </div>
           <div>
-            <label>枪械种类</label>
+            <label htmlFor="editType">枪械种类</label>
             <select id="editType" value={type} onChange={(event) => setType(event.target.value)}>
               {TYPES.filter((entry) => entry.id !== "all").map((entry) => (
                 <option key={entry.id} value={entry.id}>
@@ -69,7 +85,7 @@ export function EditModal({
             </select>
           </div>
           <div>
-            <label>价格</label>
+            <label htmlFor="editPrice">价格</label>
             <input
               className="field"
               id="editPrice"
@@ -81,11 +97,11 @@ export function EditModal({
             />
           </div>
           <div>
-            <label>备注</label>
+            <label htmlFor="editNote">备注</label>
             <input className="field" id="editNote" placeholder="可选" value={note} onChange={(event) => setNote(event.target.value)} />
           </div>
         </div>
-        <label>改枪码</label>
+        <label htmlFor="editCode">改枪码</label>
         <textarea id="editCode" style={{ minHeight: 120 }} value={code} onChange={(event) => setCode(event.target.value)} />
         <div className="modal-ops">
           <button id="deleteEdit" className="btn-del" type="button" style={{ marginRight: "auto" }} onClick={onDelete}>
