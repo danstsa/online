@@ -334,10 +334,18 @@ body:has(.app),
   transform: scale(1.35);
   transition: none;
 }
-.app button, .app .btn, .app input, .app textarea {
+.app button, .app .btn, .app input:not([type="checkbox"]), .app textarea {
   touch-action: manipulation;
   -webkit-appearance: none;
   appearance: none;
+}
+.app input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--brand);
+  cursor: pointer;
+  flex: none;
 }
 .app button:hover, .app .btn:hover {
   background: rgba(26, 40, 68, 0.92);
@@ -346,6 +354,11 @@ body:has(.app),
   box-shadow: 0 0 14px rgba(56, 217, 245, 0.18);
 }
 .app button:active, .app .btn:active { transform: scale(0.94); }
+.app button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  pointer-events: none;
+}
 
 .btn-primary {
   background: radial-gradient(circle at 50% 0%, #b8f4ff, #14c4e0 55%, #0e9bb8);
@@ -951,6 +964,14 @@ body:has(.app),
 .compare-pick label { display: flex; gap: 8px; align-items: flex-start; }
 
 .trash-ops { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.trash-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  cursor: pointer;
+  user-select: none;
+}
 .trash-list { display: flex; flex-direction: column; gap: 8px; }
 .trash-row {
   display: flex;
@@ -961,7 +982,16 @@ body:has(.app),
   border-radius: 12px;
   background: var(--panel);
 }
-.trash-row label { flex: 1; min-width: 0; margin: 0; color: var(--text); }
+.trash-row label {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
 .trash-row small { color: var(--muted); font-size: 12px; word-break: break-all; }
 
 .toast {
