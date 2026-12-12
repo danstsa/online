@@ -44,8 +44,9 @@ type ConfirmState = {
   okClass: string;
   altLabel?: string;
   typeValue?: string;
-  onOk: (type?: string) => void;
-  onAlt?: () => void;
+  requirePassword?: boolean;
+  onOk: (type?: string, password?: string) => unknown;
+  onAlt?: () => unknown;
 };
 
 type CompareState = {
@@ -62,6 +63,7 @@ export function GunWorkbench() {
     typeOverrides,
     trash,
     unsaved,
+    cloudStatus,
     toast,
     setToast,
     backupClock,
@@ -100,6 +102,8 @@ export function GunWorkbench() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [compare, setCompare] = useState<CompareState | null>(null);
   const [highlight, setHighlight] = useState<string[]>([]);
 
@@ -667,6 +671,7 @@ export function GunWorkbench() {
       <HeaderBar
         planCount={items.length}
         gunCount={gunCount}
+        cloudStatus={cloudStatus}
         query={queryInput}
         onQuery={(value) => {
           setQueryInput(value);
@@ -843,21 +848,48 @@ export function GunWorkbench() {
                 }
               }}
               onPurge={(ids) => {
+                setConfirmError(null);
                 setConfirm({
                   title: "彻底删除",
-                  text: `这 ${ids.length} 条会从回收站移除，不能再恢复。`,
+                  text: `这 ${ids.length} 条会从回收站和云端移除，不能再恢复。`,
                   okLabel: "彻底删除",
                   okClass: "btn-danger",
-                  onOk: () => purgeTrash(ids),
+                  requirePassword: true,
+                  onOk: async (_type, password) => {
+                    setConfirmBusy(true);
+                    setConfirmError(null);
+                    const res = await purgeTrash(ids, password || "");
+                    setConfirmBusy(false);
+                    if (!res.ok) {
+                      setConfirmError(res.error || "密码错误");
+                      return;
+                    }
+                    setConfirm(null);
+                  },
                 });
               }}
               onClear={() => {
+                setConfirmError(null);
                 setConfirm({
                   title: "清空回收站",
-                  text: "回收站里的方案会全部移除，不能再恢复。",
+                  text: "回收站里的方案会从本地和云端全部移除，不能再恢复。",
                   okLabel: "一键清空",
                   okClass: "btn-danger",
-                  onOk: () => purgeTrash(trashRef.current.map((entry) => entry.item.id)),
+                  requirePassword: true,
+                  onOk: async (_type, password) => {
+                    setConfirmBusy(true);
+                    setConfirmError(null);
+                    const res = await purgeTrash(
+                      trashRef.current.map((entry) => entry.item.id),
+                      password || "",
+                    );
+                    setConfirmBusy(false);
+                    if (!res.ok) {
+                      setConfirmError(res.error || "密码错误");
+                      return;
+                    }
+                    setConfirm(null);
+                  },
                 });
               }}
               onHover={(id) => {
@@ -913,16 +945,29 @@ export function GunWorkbench() {
         okClass={confirm?.okClass || "btn-danger"}
         altLabel={confirm?.altLabel}
         typeValue={confirm?.typeValue}
-        onCancel={() => setConfirm(null)}
+        requirePassword={confirm?.requirePassword}
+        passwordError={confirmError}
+        busy={confirmBusy}
+        onCancel={() => {
+          if (confirmBusy) return;
+          setConfirmError(null);
+          setConfirm(null);
+        }}
         onAlt={() => {
           const action = confirm?.onAlt;
+          setConfirmError(null);
           setConfirm(null);
           action?.();
         }}
-        onOk={(type) => {
+        onOk={(type, password) => {
           const action = confirm?.onOk;
+          if (confirm?.requirePassword) {
+            void action?.(type, password);
+            return;
+          }
+          setConfirmError(null);
           setConfirm(null);
-          action?.(type);
+          void action?.(type, password);
         }}
       />
       <CompareModal

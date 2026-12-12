@@ -1,10 +1,18 @@
 "use client";
 
-import { useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { GUN_FAV_KEY, TYPE_OVERRIDE_KEY, uid } from "@/lib/catalog";
+import {
+  fetchCloudSnapshot,
+  purgeCloudTrash,
+  pushCloudSnapshot,
+  readCloudSyncAt,
+  writeCloudSyncAt,
+  type CloudStatus,
+} from "@/lib/cloud-sync";
 import { removalEntries } from "@/lib/restore";
 import { bootFromStorage, writeJson, writePlans } from "@/lib/storage";
-import { dropTrash, readTrash, stashPlans, writeTrash } from "@/lib/trash";
+import { dropTrash, freshTrash, readTrash, stashPlans, writeTrash } from "@/lib/trash";
 import type { GunFavorites, Plan, Snapshot, TrashEntry, TypeOverrides } from "@/lib/types";
 
 export type UndoState = {
@@ -65,6 +73,7 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
   const [unsaved, setUnsaved] = useState(boot.unsaved);
   const [toast, setToast] = useState<{ text: string; undo: boolean } | null>(() => (boot.toast ? { text: boot.toast, undo: false } : null));
   const [backupClock, setBackupClock] = useState(0);
+  const [cloudStatus, setCloudStatus] = useState<CloudStatus>("local");
 
   const itemsRef = useRef(items);
   const favRef = useRef(gunFavs);
@@ -75,6 +84,107 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
   const redoRef = useRef<RedoState | null>(null);
   const trashRef = useRef(trash);
   const toastTimer = useRef(0);
+  const cloudEnabledRef = useRef(false);
+  const cloudPushTimer = useRef(0);
+  const applyingCloudRef = useRef(false);
+
+  const scheduleCloudPush = () => {
+    if (!cloudEnabledRef.current || applyingCloudRef.current) return;
+    window.clearTimeout(cloudPushTimer.current);
+    setCloudStatus("syncing");
+    cloudPushTimer.current = window.setTimeout(async () => {
+      try {
+        const res = await pushCloudSnapshot({
+          items: itemsRef.current,
+          gunFavorites: favRef.current,
+          typeOverrides: typeRef.current,
+          trash: trashRef.current,
+        });
+        if (!res.ok) {
+          setCloudStatus("error");
+          return;
+        }
+        if (res.updatedAt) writeCloudSyncAt(localStorage, res.updatedAt);
+        if (Array.isArray(res.trash)) {
+          const protectedTrash = freshTrash(res.trash, Date.now());
+          if (protectedTrash.length !== trashRef.current.length) {
+            writeTrash(localStorage, protectedTrash);
+            trashRef.current = protectedTrash;
+            setTrash(protectedTrash);
+          }
+        }
+        setCloudStatus("synced");
+      } catch {
+        setCloudStatus("error");
+      }
+    }, 500);
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetchCloudSnapshot();
+        if (cancelled || !res.configured) return;
+        cloudEnabledRef.current = true;
+        if (res.error) {
+          setCloudStatus("error");
+          return;
+        }
+        const localSyncAt = readCloudSyncAt(localStorage);
+        if (!res.snapshot) {
+          setCloudStatus("syncing");
+          const pushed = await pushCloudSnapshot({
+            items: itemsRef.current,
+            gunFavorites: favRef.current,
+            typeOverrides: typeRef.current,
+            trash: trashRef.current,
+          });
+          if (cancelled) return;
+          if (pushed.ok && pushed.updatedAt) {
+            writeCloudSyncAt(localStorage, pushed.updatedAt);
+            setCloudStatus("synced");
+          } else {
+            setCloudStatus("error");
+          }
+          return;
+        }
+        if (res.snapshot.updatedAt > localSyncAt) {
+          applyingCloudRef.current = true;
+          try {
+            const snap = res.snapshot;
+            const prevCount = itemsRef.current.length;
+            const nextTrash = freshTrash(snap.trash || [], Date.now());
+            writePlans(localStorage, snap.items);
+            writeJson(localStorage, GUN_FAV_KEY, snap.gunFavorites);
+            writeJson(localStorage, TYPE_OVERRIDE_KEY, snap.typeOverrides);
+            writeTrash(localStorage, nextTrash);
+            writeCloudSyncAt(localStorage, snap.updatedAt);
+            itemsRef.current = snap.items;
+            favRef.current = snap.gunFavorites;
+            typeRef.current = snap.typeOverrides;
+            trashRef.current = nextTrash;
+            setItems(snap.items);
+            setGunFavs(snap.gunFavorites);
+            setTypeOverrides(snap.typeOverrides);
+            setTrash(nextTrash);
+            if (localSyncAt > 0 || snap.items.length !== prevCount) {
+              setToast({ text: "已同步云端最新方案", undo: false });
+            }
+          } finally {
+            applyingCloudRef.current = false;
+          }
+        }
+        setCloudStatus("synced");
+      } catch {
+        if (!cancelled && cloudEnabledRef.current) setCloudStatus("error");
+      }
+    })();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(cloudPushTimer.current);
+    };
+  }, []);
 
   const markUnsaved = (flag: boolean) => {
     unsavedRef.current = flag;
@@ -111,6 +221,7 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
     if (!persistItems(next)) return false;
     itemsRef.current = next;
     setItems(next);
+    scheduleCloudPush();
     return true;
   };
 
@@ -137,6 +248,7 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
     redoRef.current = null;
     favRef.current = next;
     setGunFavs(next);
+    scheduleCloudPush();
     return true;
   };
 
@@ -154,10 +266,11 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
     redoRef.current = null;
     typeRef.current = next;
     setTypeOverrides(next);
+    scheduleCloudPush();
     return true;
   };
 
-  const persistTrash = (next: TrashEntry[]) => {
+  const persistTrash = (next: TrashEntry[], skipCloud = false) => {
     if (staleRef.current) {
       showToast("其他标签页已改过数据，请先刷新，避免覆盖");
       return false;
@@ -171,6 +284,7 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
     redoRef.current = null;
     trashRef.current = next;
     setTrash(next);
+    if (!skipCloud) scheduleCloudPush();
     return true;
   };
 
@@ -433,12 +547,27 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
     };
   };
 
-  const purgeTrash = (ids: string[]) => {
-    if (!ids.length) return false;
-    if (!persistTrash(dropTrash(trashRef.current, ids))) return false;
+  const purgeTrash = async (ids: string[], password = ""): Promise<{ ok: boolean; error?: string }> => {
+    if (!ids.length) return { ok: false, error: "没有可删除的条目" };
+    if (cloudEnabledRef.current) {
+      try {
+        window.clearTimeout(cloudPushTimer.current);
+        const res = await purgeCloudTrash(ids, password);
+        if (!res.ok) {
+          return { ok: false, error: res.error || "密码错误" };
+        }
+        if (res.updatedAt) writeCloudSyncAt(localStorage, res.updatedAt);
+        setCloudStatus("synced");
+      } catch {
+        return { ok: false, error: "网络异常，彻底删除失败" };
+      }
+    }
+    if (!persistTrash(dropTrash(trashRef.current, ids), true)) {
+      return { ok: false, error: "本地保存失败" };
+    }
     forgetUndo(new Set(ids));
     showToast(`已彻底删除 ${ids.length} 条`);
-    return true;
+    return { ok: true };
   };
 
   return {
@@ -448,6 +577,7 @@ export function useWorkbenchStore(bridge: RefObject<WorkbenchBridge | null>) {
     typeOverrides,
     trash,
     unsaved,
+    cloudStatus,
     setUnsaved: markUnsaved,
     toast,
     setToast,

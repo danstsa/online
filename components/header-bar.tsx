@@ -1,9 +1,18 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import type { CloudStatus } from "@/lib/cloud-sync";
+
+const CLOUD_LABEL: Record<CloudStatus, string> = {
+  local: "本机存储",
+  syncing: "同步中...",
+  synced: "云端已同步",
+  error: "同步异常",
+};
 
 export function HeaderBar({
   planCount,
   gunCount,
+  cloudStatus = "local",
   query,
   onQuery,
   onImport,
@@ -31,6 +40,7 @@ export function HeaderBar({
 }: {
   planCount: number;
   gunCount: number;
+  cloudStatus?: CloudStatus;
   query: string;
   onQuery: (value: string) => void;
   onImport: () => void;
@@ -72,6 +82,9 @@ export function HeaderBar({
         <div className="stats" id="stats">
           <span className="pill">方案 {planCount}</span>
           <span className="pill">枪种 {gunCount}</span>
+          <span className={`pill pill-sync${cloudStatus === "error" ? " err" : ""}${cloudStatus === "synced" ? " ok" : ""}`}>
+            {CLOUD_LABEL[cloudStatus]}
+          </span>
         </div>
         <div className="actions">
           <button className="btn-ghost" id="importBtn" type="button" title="支持 JSON 备份和 txt 清单，只添加还没有的方案" onClick={onImport}>

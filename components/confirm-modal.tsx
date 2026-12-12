@@ -9,6 +9,9 @@ export function ConfirmModal({
   okClass,
   altLabel,
   typeValue,
+  requirePassword,
+  passwordError,
+  busy,
   onCancel,
   onOk,
   onAlt,
@@ -20,29 +23,39 @@ export function ConfirmModal({
   okClass: string;
   altLabel?: string;
   typeValue?: string;
+  requirePassword?: boolean;
+  passwordError?: string | null;
+  busy?: boolean;
   onCancel: () => void;
-  onOk: (type?: string) => void;
+  onOk: (type?: string, password?: string) => void;
   onAlt?: () => void;
 }) {
   const [picked, setPicked] = useState(typeValue || "other");
-  const [prevSyncKey, setPrevSyncKey] = useState(`${open}:${typeValue || ""}`);
+  const [password, setPassword] = useState("");
+  const [prevSyncKey, setPrevSyncKey] = useState(`${open}:${typeValue || ""}:${Boolean(requirePassword)}`);
   const showType = typeValue !== undefined;
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
-  const syncKey = `${open}:${typeValue || ""}`;
+  const syncKey = `${open}:${typeValue || ""}:${Boolean(requirePassword)}`;
   if (syncKey !== prevSyncKey) {
     setPrevSyncKey(syncKey);
     setPicked(typeValue || "other");
+    setPassword("");
   }
 
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    cancelRef.current?.focus();
+    if (requirePassword) {
+      passwordRef.current?.focus();
+    } else {
+      cancelRef.current?.focus();
+    }
     return () => {
       prev?.focus();
     };
-  }, [open]);
+  }, [open, requirePassword]);
 
   return (
     <div
@@ -53,7 +66,7 @@ export function ConfirmModal({
       aria-labelledby="confirmTitle"
       aria-hidden={!open}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onCancel();
+        if (!busy && event.target === event.currentTarget) onCancel();
       }}
     >
       <div className="modal" style={{ width: "min(420px,100%)" }}>
@@ -75,15 +88,43 @@ export function ConfirmModal({
             ))}
           </select>
         </label>
+        {requirePassword ? (
+          <label htmlFor="confirmPassword">
+            彻底删除密码
+            <input
+              ref={passwordRef}
+              id="confirmPassword"
+              type="password"
+              autoComplete="current-password"
+              placeholder="输入彻底删除密码"
+              value={password}
+              disabled={busy}
+              onChange={(event) => setPassword(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !busy) {
+                  event.preventDefault();
+                  onOk(showType ? picked : undefined, password);
+                }
+              }}
+            />
+            {passwordError ? <span className="modal-error">{passwordError}</span> : null}
+          </label>
+        ) : null}
         <div className="modal-ops">
-          <button ref={cancelRef} id="confirmCancel" type="button" onClick={onCancel}>
+          <button ref={cancelRef} id="confirmCancel" type="button" disabled={busy} onClick={onCancel}>
             取消
           </button>
-          <button id="confirmAlt" type="button" hidden={!altLabel} onClick={onAlt}>
+          <button id="confirmAlt" type="button" hidden={!altLabel} disabled={busy} onClick={onAlt}>
             {altLabel || "合并"}
           </button>
-          <button id="confirmOk" type="button" className={okClass} onClick={() => onOk(showType ? picked : undefined)}>
-            {okLabel}
+          <button
+            id="confirmOk"
+            type="button"
+            className={okClass}
+            disabled={busy}
+            onClick={() => onOk(showType ? picked : undefined, requirePassword ? password : undefined)}
+          >
+            {busy ? "验证中..." : okLabel}
           </button>
         </div>
       </div>
