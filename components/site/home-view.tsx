@@ -24,7 +24,7 @@ export function HomeView() {
               <span className="site-section-index">{sectionNo(1)}</span>
               <h2>介绍</h2>
             </div>
-            <Link href="/profile" className="site-text-link">
+            <Link href="/profile" prefetch={false} className="site-text-link">
               打开介绍 <span aria-hidden="true">›</span>
             </Link>
           </div>
@@ -47,7 +47,7 @@ export function HomeView() {
               <span className="site-section-index">{sectionNo(2)}</span>
               <h2>经历</h2>
             </div>
-            <Link href="/experience" className="site-text-link">
+            <Link href="/experience" prefetch={false} className="site-text-link">
               全部经历 <span aria-hidden="true">›</span>
             </Link>
           </div>
@@ -67,7 +67,7 @@ export function HomeView() {
             <span className="site-section-index">{sectionNo(projectsIndex)}</span>
             <h2>项目</h2>
           </div>
-          <Link href="/projects" className="site-text-link">
+          <Link href="/projects" prefetch={false} className="site-text-link">
             全部项目 <span aria-hidden="true">›</span>
           </Link>
         </div>
@@ -86,7 +86,7 @@ export function HomeView() {
             <span className="site-section-index">{sectionNo(strengthsIndex)}</span>
             <h2>优势</h2>
           </div>
-          <Link href="/strengths" className="site-text-link">
+          <Link href="/strengths" prefetch={false} className="site-text-link">
             全部优势 <span aria-hidden="true">›</span>
           </Link>
         </div>

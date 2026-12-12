@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 
 export function KineticCore({ onTrigger }: { onTrigger?: () => void }) {
@@ -98,7 +99,15 @@ export function KineticCore({ onTrigger }: { onTrigger?: () => void }) {
       <div className="core-orbit-stage" aria-hidden="true">
         <div className="core-glow-aura" />
         <div className="core-halo-ring" />
-        <img src="/images/kinetic-core.jpg" alt="" className="hud-core-img" />
+        <Image
+          src="/images/kinetic-core.jpg"
+          alt=""
+          width={1152}
+          height={864}
+          priority
+          sizes="(max-width: 800px) 92vw, 560px"
+          className="hud-core-img"
+        />
         <div className="core-ring core-ring-outer" />
         <div className="core-ring core-ring-mid" />
         <div className="core-ring core-ring-inner" />

@@ -16,7 +16,7 @@ export function SiteCard({
   index?: string;
 }) {
   return (
-    <Link href={href} className="site-card">
+    <Link href={href} prefetch={false} className="site-card">
       {index ? <span className="site-card-index">{index}</span> : null}
       {kicker ? <span className="site-kicker">{kicker}</span> : null}
       <h3>{title}</h3>

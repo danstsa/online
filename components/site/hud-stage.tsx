@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { featuredProjects, site } from "@/lib/site-content";
@@ -111,10 +112,10 @@ export function HudStage() {
             </div>
 
             <div className="hud-cta-stack">
-              <Link href="/profile" className="hud-pill-btn cyan">
+              <Link href="/profile" prefetch={false} className="hud-pill-btn cyan">
                 ENTER ORBIT
               </Link>
-              <Link href="/games/delta" className="hud-pill-btn violet">
+              <Link href="/games/delta" prefetch={false} className="hud-pill-btn violet">
                 SYSTEM INITIALIZE
               </Link>
             </div>
@@ -163,6 +164,7 @@ export function HudStage() {
             <Reveal key={card.code} delay={index * 90}>
               <Link
                 href={card.href}
+                prefetch={false}
                 className={`hud-project-card tone-${card.tone}${isCardActive ? " is-linked" : ""}${surge ? " is-surge" : ""}`}
                 style={{
                   ["--gx" as string]: "50%",
@@ -193,7 +195,13 @@ export function HudStage() {
                   </div>
                 </div>
                 <div className="hud-card-thumb">
-                  <img src={card.image} alt={card.alt} />
+                  <Image
+                    src={card.image}
+                    alt={card.alt}
+                    width={1152}
+                    height={864}
+                    sizes="(max-width: 980px) 45vw, 190px"
+                  />
                 </div>
               </Link>
             </Reveal>

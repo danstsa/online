@@ -35,7 +35,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
       <div className="site-ambient" aria-hidden="true" />
       <header className="site-bar-wrap">
         <div className="site-bar">
-          <Link href="/" className="site-mark" aria-label={site.name} onClick={close}>
+          <Link href="/" prefetch={false} className="site-mark" aria-label={site.name} onClick={close}>
             <EmblemIcon />
             <span className="site-mark-text">{site.name}</span>
           </Link>
@@ -43,7 +43,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
             <SiteNav open={open} onNavigate={close} />
           </Suspense>
           <div className="site-bar-actions">
-            <Link href="/contact" className="site-connect-btn" onClick={close}>
+            <Link href="/contact" prefetch={false} className="site-connect-btn" onClick={close}>
               <span className="site-connect-dot" aria-hidden="true" />
               <span>CONNECT</span>
             </Link>
@@ -152,6 +152,7 @@ function SiteNavLinks({
         <Link
           key={item.href}
           href={item.href}
+          prefetch={false}
           aria-current={pathname && isCurrent(pathname, item.href) ? "page" : undefined}
           onClick={onNavigate}
         >
