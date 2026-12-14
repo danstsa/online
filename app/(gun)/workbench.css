@@ -668,7 +668,7 @@ body:has(.app),
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
-  background: radial-gradient(circle at 68% 52%, var(--skin-tint, rgba(56, 217, 245, 0.26)), transparent 70%);
+  background: radial-gradient(circle at 64% 48%, var(--skin-tint, rgba(56, 217, 245, 0.2)), transparent 68%);
 }
 .card-skin-bg img {
   position: absolute;
@@ -682,8 +682,14 @@ body:has(.app),
   object-position: center;
   transform: translateY(-50%);
   opacity: var(--skin-opacity, 0.78);
-  -webkit-mask-image: radial-gradient(ellipse 92% 86% at 50% 50%, #000 68%, transparent 100%);
-  mask-image: radial-gradient(ellipse 92% 86% at 50% 50%, #000 68%, transparent 100%);
+  -webkit-mask-image:
+    linear-gradient(180deg, transparent 0%, transparent 10%, #000 28%, #000 76%, transparent 100%),
+    linear-gradient(90deg, transparent 0%, #000 8%, #000 92%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(180deg, transparent 0%, transparent 10%, #000 28%, #000 76%, transparent 100%),
+    linear-gradient(90deg, transparent 0%, #000 8%, #000 92%, transparent 100%);
+  mask-composite: intersect;
   filter:
     brightness(var(--skin-brightness, 1.14))
     contrast(var(--skin-contrast, 1.1))
@@ -696,9 +702,9 @@ body:has(.app),
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgba(6, 11, 20, 0.46) 0%,
-    rgba(6, 11, 20, 0.08) 44%,
-    rgba(6, 11, 20, 0.38) 100%
+    rgba(10, 16, 30, 0.48) 0%,
+    rgba(10, 16, 30, 0.04) 42%,
+    rgba(10, 16, 30, 0.36) 100%
   );
 }
 .card:hover .card-skin-bg img {
@@ -743,8 +749,8 @@ body:has(.app),
   width: 100%;
   height: auto;
   min-height: 24px;
-  padding: 2px 6px;
-  background: rgba(6, 11, 20, 0.48);
+  padding: 2px 4px;
+  background: transparent;
   border: 1px solid transparent;
   border-radius: 8px;
   color: #ffffff;
