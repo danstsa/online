@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { TYPE_NAME } from "@/lib/catalog";
 import {
   backupPayload,
@@ -106,6 +106,8 @@ export function GunWorkbench() {
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [compare, setCompare] = useState<CompareState | null>(null);
   const [highlight, setHighlight] = useState<string[]>([]);
+  const [collapsedGuns, setCollapsedGuns] = useState<Record<string, boolean>>({});
+  const [showTop, setShowTop] = useState(false);
 
   const viewRef = useRef<ViewState>({ category, query, favOnly, priceBand });
   const hoverRef = useRef<string | null>(null);
@@ -122,6 +124,17 @@ export function GunWorkbench() {
   const confirmRef = useRef(confirm);
   const compareRef = useRef(compare);
   const editingRef = useRef(editingId);
+  const storeRef = useRef({
+    items,
+    gunFavs,
+    typeOverrides,
+    trash,
+    commitItems,
+    persistFavs,
+    persistTypes,
+    showToast,
+    removeIds,
+  });
   const undoActionRef = useRef<() => void>(() => {});
   const redoActionRef = useRef<() => void>(() => {});
   const exportActionRef = useRef<() => void>(() => {});
@@ -133,6 +146,17 @@ export function GunWorkbench() {
     window.clearTimeout(searchTimer.current);
     const targets = ids.map((id) => itemsRef.current.find((item) => item.id === id)).filter((item): item is Plan => !!item);
     if (!targets.length) return [];
+    setCollapsedGuns((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const item of targets) {
+        if (next[item.name]) {
+          delete next[item.name];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
     const result = ensureVisible(targets, viewRef.current, favRef.current);
     setCategory(result.view.category);
     setQuery(result.view.query);
@@ -379,65 +403,81 @@ export function GunWorkbench() {
       onOk: () => removeIds([id], `已删除「${label}」，可在回收站找回`),
     });
   };
-  const withQuiet = (update: () => void) => {
+  const withQuiet = useCallback((update: () => void) => {
     const main = mainRef.current;
     pendingScroll.current = { x: window.scrollX, y: window.scrollY, main: main?.scrollTop || 0 };
     update();
-  };
+  }, []);
 
-  const favVisibleKey = () => {
+  const favVisibleKey = useCallback(() => {
     if (!viewRef.current.favOnly) return "";
-    return filterPlans(itemsRef.current, viewRef.current, favRef.current)
+    const { items: currentItems, gunFavs: currentFavs } = storeRef.current;
+    return filterPlans(currentItems, viewRef.current, currentFavs)
       .map((item) => item.id)
       .join("|");
-  };
+  }, []);
 
-  const toggleItemFavorite = (id: string) => {
+  const toggleCollapseGun = useCallback((name: string) => {
+    setCollapsedGuns((prev) => {
+      if (prev[name]) {
+        const next = { ...prev };
+        delete next[name];
+        return next;
+      }
+      return { ...prev, [name]: true };
+    });
+  }, []);
+
+  const toggleItemFavorite = useCallback((id: string) => {
+    const { items: currentItems, gunFavs: currentFavs, commitItems: commit } = storeRef.current;
     const before = favVisibleKey();
-    const current = itemsRef.current.find((item) => item.id === id);
+    const current = currentItems.find((item) => item.id === id);
     if (!current) return;
-    const next = itemsRef.current.map((item) => (item.id === id ? { ...item, favorite: item.favorite !== true } : item));
-    const visible = filterPlans(next, viewRef.current, favRef.current);
+    const next = currentItems.map((item) => (item.id === id ? { ...item, favorite: item.favorite !== true } : item));
+    const visible = filterPlans(next, viewRef.current, currentFavs);
     const siblings = visible.filter((item) => item.type === current.type && item.name === current.name);
     const after = viewRef.current.favOnly ? visible.map((item) => item.id).join("|") : "";
-    const update = () => commitItems(next);
+    const update = () => commit(next);
     if ((viewRef.current.favOnly && after !== before) || siblings.length > 1) withQuiet(update);
     else update();
-  };
+  }, [favVisibleKey, withQuiet]);
 
-  const toggleGun = (name: string) => {
+  const toggleGun = useCallback((name: string) => {
+    const { items: currentItems, gunFavs: currentFavs, persistFavs: saveFavs } = storeRef.current;
     const before = favVisibleKey();
-    const table = { ...favRef.current };
+    const table = { ...currentFavs };
     if (table[name] === true) delete table[name];
     else table[name] = true;
-    const sample = itemsRef.current.find((item) => item.name === name);
-    const visible = filterPlans(itemsRef.current, viewRef.current, table);
+    const sample = currentItems.find((item) => item.name === name);
+    const visible = filterPlans(currentItems, viewRef.current, table);
     const after = viewRef.current.favOnly ? visible.map((item) => item.id).join("|") : "";
     const gunsInType = new Set(visible.filter((item) => sample && item.type === sample.type).map((item) => item.name));
-    const update = () => persistFavs(table);
+    const update = () => saveFavs(table);
     if ((viewRef.current.favOnly && after !== before) || gunsInType.size > 1) withQuiet(update);
     else update();
-  };
+  }, [favVisibleKey, withQuiet]);
 
-  const commitNote = (id: string, value: string) => {
-    const current = itemsRef.current.find((item) => item.id === id);
+  const commitNote = useCallback((id: string, value: string) => {
+    const { items: currentItems, commitItems: commit } = storeRef.current;
+    const current = currentItems.find((item) => item.id === id);
     if (!current) return;
     const note = value.trim();
     if ((current.note || "") === note) return;
-    commitItems(itemsRef.current.map((item) => (item.id === id ? { ...item, note } : item)));
-  };
+    commit(currentItems.map((item) => (item.id === id ? { ...item, note } : item)));
+  }, []);
 
-  const commitPrice = (id: string, value: string) => {
-    const current = itemsRef.current.find((item) => item.id === id);
+  const commitPrice = useCallback((id: string, value: string) => {
+    const { items: currentItems, commitItems: commit } = storeRef.current;
+    const current = currentItems.find((item) => item.id === id);
     if (!current) return;
     const nextPrice = normalizePrice(value);
     if (nextPrice === (current.price || "")) return;
-    const next = itemsRef.current.map((item) => (item.id === id ? { ...item, price: nextPrice } : item));
+    const next = currentItems.map((item) => (item.id === id ? { ...item, price: nextPrice } : item));
     const siblings = next.filter((item) => item.type === current.type && item.name === current.name);
-    const update = () => commitItems(next);
+    const update = () => commit(next);
     if (siblings.length > 1) withQuiet(update);
     else update();
-  };
+  }, [withQuiet]);
 
   const saveEdit = (draft: { name: string; type: string; price: string; note: string; code: string }) => {
     const name = draft.name.trim();
@@ -466,8 +506,9 @@ export function GunWorkbench() {
     }
   };
 
-  const askRetype = (name: string) => {
-    const current = overrideType(name, typeRef.current) || itemsRef.current.find((item) => item.name === name)?.type || "other";
+  const askRetype = useCallback((name: string) => {
+    const { items: currentItems, typeOverrides: currentTypes, commitItems: commit, persistTypes: saveTypes, showToast: toastMsg } = storeRef.current;
+    const current = overrideType(name, currentTypes) || currentItems.find((item) => item.name === name)?.type || "other";
     setConfirm({
       title: "修改分类",
       text: `「${name}」的全部分案都会改成所选分类，并记住。`,
@@ -476,39 +517,43 @@ export function GunWorkbench() {
       typeValue: current,
       onOk: (type) => {
         if (!type) return;
-        const remembered = rememberType(name, type, itemsRef.current, typeRef.current);
-        if (!commitItems(remembered.items)) return;
-        if (!persistTypes(remembered.typeOverrides)) return;
-        showToast(`已将「${name}」记为${TYPE_NAME[type] || "特殊"}，后续同名会沿用`);
+        const { items: latestItems, typeOverrides: latestTypes } = storeRef.current;
+        const remembered = rememberType(name, type, latestItems, latestTypes);
+        if (!commit(remembered.items)) return;
+        if (!saveTypes(remembered.typeOverrides)) return;
+        toastMsg(`已将「${name}」记为${TYPE_NAME[type] || "特殊"}，后续同名会沿用`);
       },
     });
-  };
+  }, []);
 
-  const openCompare = (name: string, type: string) => {
-    const visible = filterPlans(itemsRef.current, viewRef.current, favRef.current).filter((item) => item.name === name && item.type === type);
-    if (visible.length < 2) return showToast("当前筛选下不足两套，无法对比");
+  const openCompare = useCallback((name: string, type: string) => {
+    const { items: currentItems, gunFavs: currentFavs, showToast: toastMsg } = storeRef.current;
+    const visible = filterPlans(currentItems, viewRef.current, currentFavs).filter((item) => item.name === name && item.type === type);
+    if (visible.length < 2) return toastMsg("当前筛选下不足两套，无法对比");
     const narrowed = !!viewRef.current.query.trim() || viewRef.current.priceBand !== "all" || viewRef.current.favOnly;
     setCompare({
       title: `${name} · ${TYPE_NAME[type] || ""}`,
       note: narrowed ? "仅对比当前筛选结果" : "同一分组里的方案",
       items: visible,
     });
-  };
+  }, []);
 
-  const planById = (id: string) =>
-    itemsRef.current.find((entry) => entry.id === id) || trashRef.current.find((entry) => entry.item.id === id)?.item;
+  const planById = useCallback((id: string) => {
+    const { items: currentItems, trash: currentTrash } = storeRef.current;
+    return currentItems.find((entry) => entry.id === id) || currentTrash.find((entry) => entry.item.id === id)?.item;
+  }, []);
 
-  const copyCode = async (id: string) => {
+  const copyCode = useCallback(async (id: string) => {
     const item = planById(id);
     if (!item?.code) return false;
     const ok = await copyText(item.code);
     if (!ok) {
-      showToast("复制失败，请检查剪贴板权限");
+      storeRef.current.showToast("复制失败，请检查剪贴板权限");
       return false;
     }
-    showToast("已复制改枪码");
+    storeRef.current.showToast("已复制改枪码");
     return true;
-  };
+  }, [planById]);
 
   const copyCompare = async (id: string) => {
     const item = itemsRef.current.find((entry) => entry.id === id);
@@ -543,13 +588,28 @@ export function GunWorkbench() {
     if (box instanceof HTMLTextAreaElement) box.focus();
   };
 
-  const sharePlan = async (id: string) => {
-    const item = itemsRef.current.find((entry) => entry.id === id);
+  const sharePlan = useCallback(async (id: string) => {
+    const item = storeRef.current.items.find((entry) => entry.id === id);
     if (!item) return;
     const result = await shareOne(item);
-    if (result === "copied") showToast("已复制分享文案");
-    if (result === "failed") showToast("复制失败，请检查剪贴板权限");
-  };
+    if (result === "copied") storeRef.current.showToast("已复制分享文案");
+    if (result === "failed") storeRef.current.showToast("复制失败，请检查剪贴板权限");
+  }, []);
+
+  const handleSharePlan = useCallback((id: string) => {
+    void sharePlan(id);
+  }, [sharePlan]);
+
+  const handleDeletePlan = useCallback((id: string) => {
+    const { items: currentItems, removeIds: remove } = storeRef.current;
+    const item = currentItems.find((entry) => entry.id === id);
+    if (!item) return;
+    remove([id], `已删除「${(item.note || "").trim() || item.name}」`);
+  }, []);
+
+  const handleHoverPlan = useCallback((id: string | null) => {
+    hoverRef.current = id;
+  }, []);
 
   // Sync latest handlers into refs. This effect only writes refs, so it does not schedule another render.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -557,6 +617,17 @@ export function GunWorkbench() {
     itemsRef.current = items;
     favRef.current = gunFavs;
     typeRef.current = typeOverrides;
+    storeRef.current = {
+      items,
+      gunFavs,
+      typeOverrides,
+      trash,
+      commitItems,
+      persistFavs,
+      persistTypes,
+      showToast,
+      removeIds,
+    };
     viewRef.current = { category, query, favOnly, priceBand };
     if (stale) staleRef.current = true;
     unsavedRef.current = unsaved;
@@ -600,6 +671,21 @@ export function GunWorkbench() {
     window.scrollTo(snap.x, snap.y);
     if (mainRef.current) mainRef.current.scrollTop = snap.main;
   });
+
+  useEffect(() => {
+    const main = mainRef.current;
+    const onScroll = () => {
+      const y = Math.max(window.scrollY || 0, main?.scrollTop || 0);
+      setShowTop(y > 420);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    main?.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      main?.removeEventListener("scroll", onScroll);
+    };
+  }, []);
 
 
   useWorkbenchEvents({
@@ -900,25 +986,21 @@ export function GunWorkbench() {
             <GunBoard
               groups={groups}
               gunFavs={gunFavs}
+              collapsedGuns={collapsedGuns}
               highlight={highlight}
               empty={visible.length ? null : emptyCopy(items, view, gunFavs)}
               onToggleGun={toggleGun}
+              onToggleCollapse={toggleCollapseGun}
               onCompare={openCompare}
               onRetype={askRetype}
               onToggleFav={toggleItemFavorite}
-              onShare={(id) => void sharePlan(id)}
+              onShare={handleSharePlan}
               onEdit={setEditingId}
-              onDelete={(id) => {
-                const item = itemsRef.current.find((entry) => entry.id === id);
-                if (!item) return;
-                removeIds([id], `已删除「${(item.note || "").trim() || item.name}」`);
-              }}
+              onDelete={handleDeletePlan}
               onCopy={copyCode}
               onCommitNote={commitNote}
               onCommitPrice={commitPrice}
-              onHover={(id) => {
-                hoverRef.current = id;
-              }}
+              onHover={handleHoverPlan}
             />
           )}
         </main>
@@ -981,6 +1063,19 @@ export function GunWorkbench() {
         onInvalid={() => showToast("请勾选 2 到 4 套")}
       />
       <ToastBar text={toast?.text || ""} undo={!!toast?.undo} onUndo={undo} />
+      {showTop ? (
+        <button
+          type="button"
+          className="gun-top"
+          aria-label="回到顶部"
+          onClick={() => {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+        >
+          ↑ 顶部
+        </button>
+      ) : null}
     </div>
   );
 }

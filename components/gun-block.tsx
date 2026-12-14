@@ -1,15 +1,18 @@
+import { memo } from "react";
 import { TYPE_COLOR, TYPE_NAME } from "@/lib/catalog";
 import type { Plan } from "@/lib/types";
 import { PlanCard } from "./plan-card";
 import { StarIcon } from "./star-icon";
 
-export function GunBlock({
+export const GunBlock = memo(function GunBlock({
   name,
   type,
   plans,
   favorited,
+  collapsed,
   highlight,
   onToggleGun,
+  onToggleCollapse,
   onCompare,
   onRetype,
   onToggleFav,
@@ -25,8 +28,10 @@ export function GunBlock({
   type: string;
   plans: Plan[];
   favorited: boolean;
+  collapsed: boolean;
   highlight: string[];
   onToggleGun: (name: string) => void;
+  onToggleCollapse: (name: string) => void;
   onCompare: (name: string, type: string) => void;
   onRetype: (name: string) => void;
   onToggleFav: (id: string) => void;
@@ -63,26 +68,38 @@ export function GunBlock({
         <button type="button" className="tag-btn" onClick={() => onRetype(name)}>
           改分类
         </button>
+        <button
+          type="button"
+          className="tag-btn gun-collapse-btn"
+          aria-expanded={!collapsed}
+          onClick={() => onToggleCollapse(name)}
+        >
+          {collapsed ? "展开" : "收起"}
+        </button>
       </div>
-      {name === "未识别" ? <p className="unknown-hint">未识别枪名。点「编辑」或「改分类」纠正，之后同名会沿用。</p> : null}
-      <div className="cards">
-        {plans.map((item) => (
-          <PlanCard
-            key={item.id}
-            item={item}
-            accent={accent}
-            highlighted={highlight.includes(item.id)}
-            onToggleFav={onToggleFav}
-            onShare={onShare}
-            onEdit={onEdit}
-            onDelete={onDelete}
-            onCopy={onCopy}
-            onCommitNote={onCommitNote}
-            onCommitPrice={onCommitPrice}
-            onHover={onHover}
-          />
-        ))}
-      </div>
+      {collapsed ? null : (
+        <>
+          {name === "未识别" ? <p className="unknown-hint">未识别枪名。点「编辑」或「改分类」纠正，之后同名会沿用。</p> : null}
+          <div className="cards">
+            {plans.map((item) => (
+              <PlanCard
+                key={item.id}
+                item={item}
+                accent={accent}
+                highlighted={highlight.includes(item.id)}
+                onToggleFav={onToggleFav}
+                onShare={onShare}
+                onEdit={onEdit}
+                onDelete={onDelete}
+                onCopy={onCopy}
+                onCommitNote={onCommitNote}
+                onCommitPrice={onCommitPrice}
+                onHover={onHover}
+              />
+            ))}
+          </div>
+        </>
+      )}
     </section>
   );
-}
+});

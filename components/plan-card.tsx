@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { resolveGunSkin } from "@/lib/gun-skins";
 import { displayPrice } from "@/lib/prices";
 import type { Plan } from "@/lib/types";
@@ -15,7 +15,7 @@ function PriceText({ price }: { price: string }) {
   );
 }
 
-export function PlanCard({
+export const PlanCard = memo(function PlanCard({
   item,
   accent,
   highlighted,
@@ -226,4 +226,4 @@ export function PlanCard({
       </div>
     </article>
   );
-}
+});

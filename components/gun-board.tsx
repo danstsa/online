@@ -4,9 +4,11 @@ import { GunBlock } from "./gun-block";
 export function GunBoard({
   groups,
   gunFavs,
+  collapsedGuns,
   highlight,
   empty,
   onToggleGun,
+  onToggleCollapse,
   onCompare,
   onRetype,
   onToggleFav,
@@ -20,9 +22,11 @@ export function GunBoard({
 }: {
   groups: { key: string; type: string; name: string; list: Plan[] }[];
   gunFavs: Record<string, boolean>;
+  collapsedGuns: Record<string, boolean>;
   highlight: string[];
   empty: { title: string; text: string } | null;
   onToggleGun: (name: string) => void;
+  onToggleCollapse: (name: string) => void;
   onCompare: (name: string, type: string) => void;
   onRetype: (name: string) => void;
   onToggleFav: (id: string) => void;
@@ -49,8 +53,10 @@ export function GunBoard({
             type={group.type}
             plans={group.list}
             favorited={gunFavs[group.name] === true}
+            collapsed={collapsedGuns[group.name] === true}
             highlight={highlight}
             onToggleGun={onToggleGun}
+            onToggleCollapse={onToggleCollapse}
             onCompare={onCompare}
             onRetype={onRetype}
             onToggleFav={onToggleFav}
