@@ -674,7 +674,7 @@ body:has(.app),
   position: absolute;
   left: var(--skin-left, 4%);
   right: auto;
-  top: var(--skin-top, 55%);
+  top: var(--skin-top, 45%);
   width: var(--skin-width, 92%);
   height: auto;
   max-height: var(--skin-max-height, 60%);
