@@ -764,18 +764,18 @@ body:has(.app),
   font-weight: 700;
   color: var(--price-color, #fde047);
   padding: 0 10px;
-  border: 1px solid var(--price-border, rgba(253, 224, 71, 0.72));
+  border: 1px solid var(--price-border, rgba(253, 224, 71, 0.56));
   border-radius: 980px;
-  background: rgba(4, 9, 18, 0.92);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.65), 0 0 10px rgba(0, 0, 0, 0.35);
-  text-shadow: 0 0 8px rgba(0, 0, 0, 0.65);
+  background: color-mix(in srgb, var(--price-color, #fde047) 14%, rgba(6, 11, 20, 0.22));
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: none;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.88);
 }
 .app .price.empty {
   color: #e2e8f0;
-  border-color: rgba(148, 163, 184, 0.45);
-  background: rgba(4, 9, 18, 0.9);
+  border-color: rgba(148, 163, 184, 0.36);
+  background: rgba(148, 163, 184, 0.14);
 }
 .app .price.editing { display: none; }
 .price-input {
