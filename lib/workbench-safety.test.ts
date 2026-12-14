@@ -181,3 +181,47 @@ test("groupPlans handles :: inside gun names without truncating suffix", () => {
   assert.equal(groups[0].name, "AKM::A");
   assert.equal(groups[1].name, "AKM::B");
 });
+
+test("addRows deduplicates by core 6-prefixed gun code and enriches missing price/note", () => {
+  const existing: Plan[] = [
+    {
+      id: "p1",
+      name: "M14",
+      type: "dmr",
+      code: "6I0G36C09FOHN3PL5Q602",
+      price: "",
+      note: "",
+      favorite: false,
+      createdAt: 1,
+    },
+  ];
+  const merged = addRows(
+    existing,
+    [
+      {
+        name: "M14",
+        type: "dmr",
+        code: "M14射手步枪-烽火地带-6I0G36C09FOHN3PL5Q602",
+        price: 94,
+        note: "50发大弹鼓",
+      },
+      {
+        name: "AKM",
+        code: "6G94BCG0FHI6PKF6C3P0U",
+        price: null,
+        note: null,
+      },
+    ],
+    {}
+  );
+  assert.equal(merged.added, 1);
+  assert.equal(merged.skipped, 1);
+  assert.equal(merged.enriched, 1);
+  assert.equal(merged.items[0].price, "94w");
+  assert.equal(merged.items[0].note, "50发大弹鼓");
+  assert.equal(merged.items[1].price, "");
+  assert.equal(merged.items[1].note, "");
+
+  const rows = rowsFrom([{ name: "AKM", code: "6G94BCG0FHI6PKF6C3P0U", price: null, note: null }]);
+  assert.ok(rows && rows.length === 1);
+});

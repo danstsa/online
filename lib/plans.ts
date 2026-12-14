@@ -1,5 +1,5 @@
 import { dictionaryWeapon, gunKey, TYPE_NAME, uid } from "./catalog";
-import { explicitGunLabel, inferTypeFromCode, stripGunLabelNote } from "./parse";
+import { explicitGunLabel, extractCodeToken, inferTypeFromCode, stripGunLabelNote } from "./parse";
 import { normalizePrice } from "./prices";
 import type { AddResult, Plan, TypeOverrides } from "./types";
 
@@ -28,7 +28,10 @@ export function suggestType(item: { name?: string; code?: string; type?: string 
 }
 
 export function codeKey(code: string) {
-  return String(code || "").replace(/\s/g, "").toLowerCase();
+  const compact = String(code || "").replace(/\s/g, "");
+  if (!compact) return "";
+  const token = extractCodeToken(compact);
+  return (token || compact).toLowerCase();
 }
 
 export function findSame(item: { name?: string; code?: string; price?: string }, list: Plan[]) {
@@ -57,6 +60,7 @@ export function addRows(
   let added = 0;
   let skipped = 0;
   let moved = 0;
+  let enriched = 0;
   let changed = false;
   const ids: string[] = [];
   const dupIds: string[] = [];
@@ -69,11 +73,11 @@ export function addRows(
     }
     const r = raw as Record<string, unknown>;
     if (
-      (r.name !== undefined && typeof r.name !== "string") ||
-      (r.type !== undefined && typeof r.type !== "string") ||
-      (r.code !== undefined && typeof r.code !== "string") ||
-      (r.note !== undefined && typeof r.note !== "string") ||
-      (r.price !== undefined && typeof r.price !== "string" && typeof r.price !== "number")
+      (r.name !== undefined && r.name !== null && typeof r.name !== "string") ||
+      (r.type !== undefined && r.type !== null && typeof r.type !== "string") ||
+      (r.code !== undefined && r.code !== null && typeof r.code !== "string") ||
+      (r.note !== undefined && r.note !== null && typeof r.note !== "string") ||
+      (r.price !== undefined && r.price !== null && typeof r.price !== "string" && typeof r.price !== "number")
     ) {
       skipped += 1;
       return;
@@ -82,7 +86,7 @@ export function addRows(
     const rawType = typeof r.type === "string" ? r.type : "";
     const rawCode = typeof r.code === "string" ? r.code : "";
     const rawNote = typeof r.note === "string" ? r.note : "";
-    const rawPrice = r.price !== undefined ? String(r.price) : "";
+    const rawPrice = r.price !== undefined && r.price !== null ? String(r.price) : "";
     const fromText = explicitGunLabel(rawNote) || explicitGunLabel(rawName);
     const known = dictionaryWeapon((fromText && fromText.name) || rawName);
     const name = (fromText && fromText.name) || (known ? known.name : rawName || "未识别");
@@ -99,6 +103,7 @@ export function addRows(
     };
     const same = findSame(item, seen);
     if (same) {
+      let didEnrich = false;
       if (explicit && dictionaryWeapon(name) && name !== same.name) {
         same.name = name;
         same.type = overrideType(name, table) || item.type;
@@ -109,6 +114,17 @@ export function addRows(
         same.favorite = true;
         changed = true;
       }
+      if (!same.price && item.price) {
+        same.price = item.price;
+        didEnrich = true;
+        changed = true;
+      }
+      if (!same.note && item.note) {
+        same.note = item.note;
+        didEnrich = true;
+        changed = true;
+      }
+      if (didEnrich) enriched += 1;
       skipped += 1;
       if (same.id && !dupIds.includes(same.id)) dupIds.push(same.id);
       return;
@@ -119,7 +135,7 @@ export function addRows(
     changed = true;
   });
 
-  return { items: seen, added, skipped, ids, dupIds, moved, changed };
+  return { items: seen, added, skipped, ids, dupIds, moved, enriched, changed };
 }
 
 export function reclassifyStored(items: Plan[], table: TypeOverrides) {
@@ -189,19 +205,22 @@ export function rememberType(name: string, type: string, items: Plan[], table: T
   return { items: nextItems, typeOverrides: nextTable };
 }
 
-export function mergeMessage(result: { added: number; skipped: number; moved: number }, verb: string) {
+export function mergeMessage(result: { added: number; skipped: number; moved: number; enriched?: number }, verb: string) {
+  const enriched = result.enriched || 0;
   if (!result.added && result.skipped) {
-    const base = result.moved
+    let base = result.moved
       ? `已有该改枪码，已把 ${result.moved} 套归到对应的枪`
       : result.skipped === 1
         ? "已有该改枪码"
         : `已有 ${result.skipped} 条相同改枪码，未重复添加`;
+    if (enriched) base += `，已补全 ${enriched} 条价格/备注`;
     return { undo: false, text: base };
   }
   if (result.added) {
     let base = `新增 ${result.added} 条改枪码`;
     if (result.moved) base += `，${result.moved} 套已归到对应的枪`;
-    else if (result.skipped) base += `，${result.skipped} 条已有`;
+    else if (result.skipped) base += `，跳过 ${result.skipped} 条已有`;
+    if (enriched) base += `，补全 ${enriched} 条价格/备注`;
     base += "，Ctrl+Z 可撤回";
     return { undo: true, text: base };
   }

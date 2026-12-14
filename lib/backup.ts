@@ -35,10 +35,10 @@ function isValidImportRow(row: unknown): row is Record<string, unknown> {
   const r = row as Record<string, unknown>;
   const textKeys = ["id", "name", "type", "code", "note"] as const;
   for (const key of textKeys) {
-    if (r[key] !== undefined && typeof r[key] !== "string") return false;
+    if (r[key] !== undefined && r[key] !== null && typeof r[key] !== "string") return false;
   }
-  if (r.price !== undefined && typeof r.price !== "string" && typeof r.price !== "number") return false;
-  if (r.favorite !== undefined && typeof r.favorite !== "boolean") return false;
+  if (r.price !== undefined && r.price !== null && typeof r.price !== "string" && typeof r.price !== "number") return false;
+  if (r.favorite !== undefined && r.favorite !== null && typeof r.favorite !== "boolean") return false;
   return typeof r.code === "string" || typeof r.name === "string";
 }
 

@@ -1006,10 +1006,10 @@ body:has(.app),
   background: linear-gradient(160deg, rgba(16, 25, 44, 0.86), rgba(9, 14, 26, 0.92));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.35);
 }
-.trash-all {
+.app label.trash-all {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
   margin: 0;
   color: #eef4ff;
   font-size: 13px;
@@ -1274,6 +1274,7 @@ body:has(.app),
   .toast { bottom: calc(64px + env(safe-area-inset-bottom, 0px) + var(--kb)); max-width: calc(100% - 24px); }
   .app input[type="checkbox"] { width: 20px; height: 20px; }
   .trash-ops { padding: 12px 14px; gap: 10px; }
+  .app label.trash-all { gap: 12px; }
   .trash-actions { flex: 1 1 100%; order: 3; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .trash-actions button { min-height: 40px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
   .trash-meta { font-size: 11px; }

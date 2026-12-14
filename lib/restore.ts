@@ -16,12 +16,12 @@ export function restoreFromBackup(
       if (!row || typeof row !== "object" || Array.isArray(row)) return false;
       const r = row as unknown as Record<string, unknown>;
       return (
-        (r.name === undefined || typeof r.name === "string") &&
-        (r.type === undefined || typeof r.type === "string") &&
-        (r.code === undefined || typeof r.code === "string") &&
-        (r.note === undefined || typeof r.note === "string") &&
-        (r.id === undefined || typeof r.id === "string") &&
-        (r.price === undefined || typeof r.price === "string" || typeof r.price === "number")
+        (r.name === undefined || r.name === null || typeof r.name === "string") &&
+        (r.type === undefined || r.type === null || typeof r.type === "string") &&
+        (r.code === undefined || r.code === null || typeof r.code === "string") &&
+        (r.note === undefined || r.note === null || typeof r.note === "string") &&
+        (r.id === undefined || r.id === null || typeof r.id === "string") &&
+        (r.price === undefined || r.price === null || typeof r.price === "string" || typeof r.price === "number")
       );
     })
     .map((row) => {
@@ -34,9 +34,9 @@ export function restoreFromBackup(
       return {
         id,
         name,
-        type: keptType(row.type, name, code, tableForKept),
+        type: keptType(row.type || "", name, code, tableForKept),
         code,
-        price: normalizePrice(row.price || ""),
+        price: normalizePrice(row.price ?? ""),
         note: String(row.note || "").trim(),
         favorite: row.favorite === true,
         createdAt: typeof row.createdAt === "number" && Number.isFinite(row.createdAt) ? row.createdAt : now(),
