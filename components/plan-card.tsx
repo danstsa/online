@@ -55,6 +55,7 @@ export function PlanCard({
   const priceView = displayPrice(item.price);
   const note = (item.note || "").trim();
   const skin = resolveGunSkin(item.name, item.type);
+  const cal = skin.calibration;
 
   useEffect(() => {
     return () => {
@@ -82,11 +83,28 @@ export function PlanCard({
     <article
       className={`card${highlighted ? " is-new" : ""}${copyFlash ? " is-copied-flash" : ""}`}
       data-id={item.id}
-      style={{ ["--accent" as string]: accent }}
+      style={{
+        ["--accent" as string]: accent,
+        ["--price-color" as string]: cal.priceColor,
+        ["--price-border" as string]: cal.priceBorder,
+      }}
       onPointerEnter={() => onHover(item.id)}
       onPointerLeave={() => onHover(null)}
     >
-      <div className="card-skin-bg" aria-hidden="true" style={{ ["--skin-tint" as string]: skin.tint }}>
+      <div
+        className="card-skin-bg"
+        aria-hidden="true"
+        style={{
+          ["--skin-tint" as string]: skin.tint,
+          ["--skin-top" as string]: cal.top,
+          ["--skin-left" as string]: cal.left,
+          ["--skin-width" as string]: cal.width,
+          ["--skin-max-height" as string]: cal.maxHeight,
+          ["--skin-opacity" as string]: String(cal.opacity),
+          ["--skin-brightness" as string]: String(cal.brightness),
+          ["--skin-contrast" as string]: String(cal.contrast),
+        }}
+      >
         {skin.image ? <img src={skin.image} alt="" loading="lazy" /> : null}
       </div>
       <svg className="card-radar" viewBox="0 0 64 64" fill="none" aria-hidden="true">
