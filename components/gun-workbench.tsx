@@ -146,6 +146,7 @@ export function GunWorkbench() {
     window.clearTimeout(searchTimer.current);
     const targets = ids.map((id) => itemsRef.current.find((item) => item.id === id)).filter((item): item is Plan => !!item);
     if (!targets.length) return [];
+    setTrashOpen(false);
     setCollapsedGuns((prev) => {
       let changed = false;
       const next = { ...prev };
@@ -722,22 +723,30 @@ export function GunWorkbench() {
 
   useEffect(() => {
     if (!highlight.length) return;
-    const main = mainRef.current;
-    const cards = highlight
-      .map((id) => document.querySelector(`article.card[data-id="${CSS.escape(id)}"]`))
-      .filter((node): node is HTMLElement => node instanceof HTMLElement);
-    if (main && cards.length) {
-      cards.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
-      const target = cards[0];
-      const cardRect = target.getBoundingClientRect();
-      const mainRect = main.getBoundingClientRect();
-      const mainScrolls = /(auto|scroll)/.test(getComputedStyle(main).overflowY);
-      const scroller = mainScrolls ? main : document.scrollingElement || document.documentElement;
-      const delta = cardRect.top - mainRect.top - (mainRect.height - cardRect.height) / 2;
-      scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + delta), behavior: "smooth" });
-    }
-    const timer = window.setTimeout(() => setHighlight([]), 1800);
-    return () => window.clearTimeout(timer);
+    let timer = 0;
+    const raf = window.requestAnimationFrame(() => {
+      const main = mainRef.current;
+      const cards = highlight
+        .map((id) => document.querySelector(`article.card[data-id="${CSS.escape(id)}"]`))
+        .filter((node): node is HTMLElement => node instanceof HTMLElement);
+      if (main && cards.length) {
+        cards.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+        const target = cards[0];
+        const cardRect = target.getBoundingClientRect();
+        const mainRect = main.getBoundingClientRect();
+        const mainScrolls = /(auto|scroll)/.test(getComputedStyle(main).overflowY);
+        const scroller = mainScrolls ? main : document.scrollingElement || document.documentElement;
+        const containerTop = mainScrolls ? mainRect.top : 0;
+        const containerHeight = mainScrolls ? mainRect.height : window.innerHeight;
+        const delta = cardRect.top - containerTop - (containerHeight - cardRect.height) / 2;
+        scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + delta), behavior: "smooth" });
+      }
+      timer = window.setTimeout(() => setHighlight([]), 1800);
+    });
+    return () => {
+      window.cancelAnimationFrame(raf);
+      if (timer) window.clearTimeout(timer);
+    };
   }, [highlight]);
 
   const view: ViewState = { category, query, favOnly, priceBand };
