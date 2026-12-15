@@ -3,6 +3,7 @@ import test from "node:test";
 import { rowsFrom } from "./backup";
 import { SEED_VERSION_KEY, STORAGE_KEY } from "./catalog";
 import { groupPlans } from "./filters";
+import { parseBulk } from "./parse";
 import { addRows } from "./plans";
 import { displayPrice, normalizePrice } from "./prices";
 import { restoreFromBackup } from "./restore";
@@ -224,4 +225,19 @@ test("addRows deduplicates by core 6-prefixed gun code and enriches missing pric
 
   const rows = rowsFrom([{ name: "AKM", code: "6G94BCG0FHI6PKF6C3P0U", price: null, note: null }]);
   assert.ok(rows && rows.length === 1);
+});
+
+test("parseBulk preserves trailing custom note and price on 烽火地带 lines", () => {
+  const rows = parseBulk("腾龙突击步枪-烽火地带-6M8845O092GM55R4NI5DA wjj 52w 棱镜二倍");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].name, "腾龙");
+  assert.equal(rows[0].type, "ar");
+  assert.equal(rows[0].code, "6M8845O092GM55R4NI5DA");
+  assert.equal(rows[0].price, "52w");
+  assert.equal(rows[0].note, "wjj 棱镜二倍");
+
+  const plain = parseBulk("腾龙突击步枪-烽火地带-6M8845O092GM55R4NI5DA");
+  assert.equal(plain.length, 1);
+  assert.equal(plain[0].name, "腾龙");
+  assert.equal(plain[0].note, "");
 });

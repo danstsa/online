@@ -174,8 +174,9 @@ export function stripZoneLabel(text: string) {
 export function weaponFromLineLabel(planName: string) {
   const raw = String(planName || "").trim();
   if (!raw) return null;
-  const zone = /烽火地带/.test(raw);
-  const label = stripZoneLabel(raw);
+  const zoneMatch = raw.match(/^(.*?)[-–—\s]*烽火地带/i);
+  const zone = !!zoneMatch;
+  const label = zone ? zoneMatch[1].replace(/[-–—:：\s]+$/g, "").trim() : stripZoneLabel(raw);
   if (!label) return zone ? { name: "", type: "other", named: false, zone: true } : null;
   const known = dictionaryWeapon(label);
   if (known) return { name: known.name, type: known.type, named: true, zone };
@@ -243,17 +244,18 @@ export function parsePlanLine(line: string, current: { name?: string; type?: str
     ownGun = true;
     name = fromLine.name;
     type = fromLine.type;
+    const tokens = [fromLine.name, ...(WEAPONS.find((w) => w.name === fromLine.name)?.aliases || [])];
+    let leftover = planName;
+    tokens.slice().sort((a, b) => b.length - a.length).forEach((tok) => {
+      leftover = leftover.replace(new RegExp(escapeRe(tok), "i"), " ");
+    });
     if (fromLine.zone) {
-      planName = "";
-    } else {
-      const tokens = [fromLine.name, ...(WEAPONS.find((w) => w.name === fromLine.name)?.aliases || [])];
-      let leftover = planName;
-      tokens.slice().sort((a, b) => b.length - a.length).forEach((tok) => {
-        leftover = leftover.replace(new RegExp(escapeRe(tok), "i"), " ");
+      CATEGORY_SUFFIX.forEach(([cat]) => {
+        leftover = leftover.replace(new RegExp(escapeRe(cat), "g"), " ");
       });
-      leftover = leftover.replace(/[-–—|｜]/g, " ").replace(/烽火地带/g, " ").replace(/\s+/g, " ").trim();
-      planName = leftover.length > 1 ? leftover : "";
     }
+    leftover = leftover.replace(/[-–—|｜]/g, " ").replace(/烽火地带/g, " ").replace(/\s+/g, " ").trim();
+    planName = leftover.length > 1 ? leftover : "";
   } else if (fromLine && fromLine.zone) {
     ownGun = true;
     name = "未识别";
