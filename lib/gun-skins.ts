@@ -62,6 +62,8 @@ const GUN_IMAGE_ENTRIES: GunEntry[] = [
   [["akm"], "/images/guns/AKM.png", "AKM", { top: "38%", left: "4%", width: "92%", maxHeight: "60%", opacity: 1, brightness: 1.06, contrast: 1.08, ...PRICE_GOLD }],
   // AKS-74U: 633x240, cy=0.39, Luma=76 (dark), DomRGB=(73,74,87) cool dark blue-gray
   [["aks-74u", "aks74u", "74u"], "/images/guns/AKS-74U.png", "AKS-74U", { top: "42%", left: "5%", width: "90%", maxHeight: "60%", opacity: 1, brightness: 1.26, contrast: 1.14, ...PRICE_GOLD }],
+  // AN94: 636x240, cy=0.42, Luma=57 (very dark), DomRGB=(55,58,59) charcoal
+  [["an94", "an-94", "an 94"], "/images/guns/AN94.png", "AN94", { top: "40%", left: "5%", width: "90%", maxHeight: "60%", opacity: 1, brightness: 1.38, contrast: 1.16, ...PRICE_GOLD }],
   // AR57: 633x170, cy=0.45, Luma=57 (very dark), DomRGB=(56,56,62) charcoal
   [["ar57", "ar-57"], "/images/guns/AR57.png", "AR57", { top: "39%", left: "3%", width: "94%", maxHeight: "58%", opacity: 1, brightness: 1.38, contrast: 1.16, ...PRICE_GOLD }],
   // AS Val: 636x220, cy=0.30 (very high!), Luma=103, DomRGB=(122,95,88) pink-rose-gold
@@ -82,6 +84,8 @@ const GUN_IMAGE_ENTRIES: GunEntry[] = [
   [["g18", "glock", "glock18"], "/images/guns/G18.png", "G18", { top: "43%", left: "17%", width: "66%", maxHeight: "55%", opacity: 1, brightness: 1.2, contrast: 1.12, ...PRICE_CYAN }],
   // G3: 636x215, cy=0.35 (high), Luma=101, DomRGB=(120,92,89) warm rose-bronze
   [["g3"], "/images/guns/G3.png", "G3", { top: "43%", left: "4%", width: "92%", maxHeight: "58%", opacity: 1, brightness: 1.14, contrast: 1.1, ...PRICE_CYAN }],
+  // K416: 636x242, cy=0.39, Luma=74 (dark), DomRGB=(73,73,82) cool violet-slate
+  [["k416", "k-416", "hk416"], "/images/guns/K416.png", "K416", { top: "42%", left: "5%", width: "90%", maxHeight: "60%", opacity: 1, brightness: 1.26, contrast: 1.14, ...PRICE_GOLD }],
   // K437: 636x283, cy=0.47, Luma=106, DomRGB=(109,102,114) cool mauve-gray
   [["k437", "k-437"], "/images/guns/K437.png", "K437", { top: "38%", left: "6%", width: "88%", maxHeight: "60%", opacity: 1, brightness: 1.14, contrast: 1.1, ...PRICE_GOLD }],
   // KC17: 636x251, cy=0.37 (high), Luma=133 (bright), DomRGB=(130,132,141) bright silver
@@ -110,6 +114,8 @@ const GUN_IMAGE_ENTRIES: GunEntry[] = [
   [["m870"], "/images/guns/M870.png", "M870", { top: "36%", left: "2%", width: "96%", maxHeight: "56%", opacity: 1, brightness: 1.04, contrast: 1.08, ...PRICE_GOLD }],
   // MAX LT / MCX LT: 561x259, cy=0.39, Luma=67 (dark), DomRGB=(70,68,54) dark olive-gold
   [["mcx lt", "mcx-lt", "mcxlt", "max lt", "焰魂", "焰魂mcx"], "/images/guns/MAX%20LT.png", "MCX LT", { top: "42%", left: "5%", width: "90%", maxHeight: "58%", opacity: 1, brightness: 1.3, contrast: 1.14, ...PRICE_CYAN }],
+  // MDR: 636x236, cy=0.45, Luma=115, DomRGB=(120,116,96) warm desert-tan
+  [["mdr"], "/images/guns/MDR.png", "MDR", { top: "39%", left: "5%", width: "90%", maxHeight: "58%", opacity: 1, brightness: 1.1, contrast: 1.08, ...PRICE_CYAN }],
   // MK4 / MK3: 636x256, cy=0.35 (high), Luma=95, DomRGB=(93,92,109) cool steel
   [["mk4", "mk-4", "mk3", "mk-3"], "/images/guns/MK3.png", "MK4", { top: "43%", left: "5%", width: "90%", maxHeight: "58%", opacity: 1, brightness: 1.18, contrast: 1.1, ...PRICE_GOLD }],
   // MK47: 636x298 (tall rifle), cy=0.39, Luma=123 (bright), DomRGB=(146,113,110) warm coral-rose
@@ -138,6 +144,8 @@ const GUN_IMAGE_ENTRIES: GunEntry[] = [
   [["qsz-92", "qsz92", "qsz92g", "92式"], "/images/guns/QSZ92G.png", "QSZ-92", { top: "41%", left: "17%", width: "66%", maxHeight: "55%", opacity: 1, brightness: 1.06, contrast: 1.08, ...PRICE_GOLD }],
   // R93: 580x113 (slim sniper), cy=0.52 (low), Luma=89, DomRGB=(96,86,79) warm dark taupe
   [["r93"], "/images/guns/R93.png", "R93", { top: "36%", left: "2%", width: "96%", maxHeight: "56%", opacity: 1, brightness: 1.2, contrast: 1.12, ...PRICE_CYAN }],
+  // RM277: 636x224, cy=0.40, Luma=83, DomRGB=(85,83,78) warm taupe
+  [["rm277", "rm-277"], "/images/guns/RM277.png", "RM277", { top: "41%", left: "4%", width: "92%", maxHeight: "58%", opacity: 1, brightness: 1.24, contrast: 1.14, ...PRICE_CYAN }],
   // S12K: 636x158, cy=0.44, Luma=82, DomRGB=(84,77,97) dark purple-slate
   [["s12k"], "/images/guns/S12K.png", "S12K", { top: "39%", left: "3%", width: "94%", maxHeight: "58%", opacity: 1, brightness: 1.24, contrast: 1.14, ...PRICE_GOLD }],
   // SCAR-H: 636x241, cy=0.43, Luma=80, DomRGB=(77,80,80) dark tactical gray
