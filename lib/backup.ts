@@ -39,6 +39,7 @@ function isValidImportRow(row: unknown): row is Record<string, unknown> {
   }
   if (r.price !== undefined && r.price !== null && typeof r.price !== "string" && typeof r.price !== "number") return false;
   if (r.favorite !== undefined && r.favorite !== null && typeof r.favorite !== "boolean") return false;
+  if (r.hipfire !== undefined && r.hipfire !== null && typeof r.hipfire !== "boolean") return false;
   return typeof r.code === "string" || typeof r.name === "string";
 }
 

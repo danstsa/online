@@ -8,6 +8,7 @@ export type Plan = {
   price: string;
   note: string;
   favorite: boolean;
+  hipfire?: boolean;
   createdAt: number;
 };
 
@@ -19,12 +20,14 @@ export type ParsedRow = {
   note: string;
   ownGun?: boolean;
   favorite?: boolean;
+  hipfire?: boolean;
 };
 
 export type ViewState = {
   category: string;
   query: string;
   favOnly: boolean;
+  hipfireOnly?: boolean;
   priceBand: PriceBand;
 };
 

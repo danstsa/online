@@ -24,6 +24,7 @@ export function filterPlans(items: Plan[], view: ViewState, gunFavs: GunFavorite
   return items.filter((it) => {
     if (view.category !== "all" && it.type !== view.category) return false;
     if (view.favOnly && it.favorite !== true && gunFavs[it.name] !== true) return false;
+    if (view.hipfireOnly && it.hipfire !== true) return false;
     if (!inPriceBand(it, view.priceBand)) return false;
     if (!q) return true;
     return [it.name, it.code, it.price, it.note, TYPE_NAME[it.type]].join(" ").toLowerCase().includes(q);
@@ -31,7 +32,7 @@ export function filterPlans(items: Plan[], view: ViewState, gunFavs: GunFavorite
 }
 
 export function isFiltering(view: ViewState) {
-  return view.category !== "all" || view.favOnly || view.priceBand !== "all" || !!view.query.trim();
+  return view.category !== "all" || view.favOnly || !!view.hipfireOnly || view.priceBand !== "all" || !!view.query.trim();
 }
 
 export function groupPlans(items: Plan[], gunFavs: GunFavorites) {
@@ -119,6 +120,10 @@ export function ensureVisible(targets: Plan[], view: ViewState, gunFavs: GunFavo
   if (next.favOnly && targets.some((item) => item.favorite !== true && gunFavs[item.name] !== true)) {
     next.favOnly = false;
     notes.push("已退出只看收藏，以显示该方案");
+  }
+  if (next.hipfireOnly && targets.some((item) => item.hipfire !== true)) {
+    next.hipfireOnly = false;
+    notes.push("已退出只看腰射，以显示该方案");
   }
   return { view: next, notes };
 }

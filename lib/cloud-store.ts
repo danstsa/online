@@ -38,6 +38,7 @@ function asPlan(value: unknown): Plan | null {
     price: typeof item.price === "string" ? item.price : "",
     note: typeof item.note === "string" ? item.note : "",
     favorite: item.favorite === true,
+    ...(typeof item.hipfire === "boolean" ? { hipfire: item.hipfire } : {}),
     createdAt: typeof item.createdAt === "number" && Number.isFinite(item.createdAt) ? item.createdAt : 0,
   };
 }

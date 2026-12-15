@@ -77,7 +77,8 @@ export function addRows(
       (r.type !== undefined && r.type !== null && typeof r.type !== "string") ||
       (r.code !== undefined && r.code !== null && typeof r.code !== "string") ||
       (r.note !== undefined && r.note !== null && typeof r.note !== "string") ||
-      (r.price !== undefined && r.price !== null && typeof r.price !== "string" && typeof r.price !== "number")
+      (r.price !== undefined && r.price !== null && typeof r.price !== "string" && typeof r.price !== "number") ||
+      (r.hipfire !== undefined && r.hipfire !== null && typeof r.hipfire !== "boolean")
     ) {
       skipped += 1;
       return;
@@ -91,14 +92,17 @@ export function addRows(
     const known = dictionaryWeapon((fromText && fromText.name) || rawName);
     const name = (fromText && fromText.name) || (known ? known.name : rawName || "未识别");
     const explicit = r.ownGun === true || !!fromText;
+    const note = fromText ? stripGunLabelNote(rawNote) : rawNote.trim();
+    const hipfire = typeof r.hipfire === "boolean" ? r.hipfire : rawNote.includes("腰射") || rawName.includes("腰射");
     const item: Plan = {
       id: makeId(),
       name,
       type: chooseType({ name, code: rawCode, hint: (fromText && fromText.type) || rawType }, table),
       code: rawCode.trim(),
       price: normalizePrice(rawPrice),
-      note: fromText ? stripGunLabelNote(rawNote) : rawNote.trim(),
+      note,
       favorite: r.favorite === true,
+      hipfire,
       createdAt: now(),
     };
     const same = findSame(item, seen);
@@ -112,6 +116,10 @@ export function addRows(
       }
       if (item.favorite === true && same.favorite !== true) {
         same.favorite = true;
+        changed = true;
+      }
+      if (item.hipfire === true && same.hipfire !== true) {
+        same.hipfire = true;
         changed = true;
       }
       if (!same.price && item.price) {

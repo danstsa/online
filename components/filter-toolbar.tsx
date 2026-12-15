@@ -10,10 +10,12 @@ const PRICES: { id: PriceBand; label: string }[] = [
 
 export function FilterToolbar({
   favOnly,
+  hipfireOnly,
   priceBand,
   filtering,
   status,
   onView,
+  onToggleHipfire,
   onPrice,
   onClear,
   trashCount,
@@ -21,10 +23,12 @@ export function FilterToolbar({
   onOpenTrash,
 }: {
   favOnly: boolean;
+  hipfireOnly: boolean;
   priceBand: PriceBand;
   filtering: boolean;
   status: string;
   onView: (fav: boolean) => void;
+  onToggleHipfire: () => void;
   onPrice: (band: PriceBand) => void;
   onClear: () => void;
   trashCount: number;
@@ -39,6 +43,15 @@ export function FilterToolbar({
         </button>
         <button type="button" data-view="fav" className={favOnly && !trashOpen ? "active" : ""} onClick={() => onView(!favOnly)}>
           收藏
+        </button>
+        <button
+          type="button"
+          data-view="hipfire"
+          aria-pressed={hipfireOnly && !trashOpen}
+          className={hipfireOnly && !trashOpen ? "active" : ""}
+          onClick={onToggleHipfire}
+        >
+          腰射
         </button>
       </div>
       <div className="price-switch" id="priceSwitch">

@@ -14,13 +14,14 @@ export function EditModal({
   item: Plan | null;
   typeOverrides: TypeOverrides;
   onClose: () => void;
-  onSave: (draft: { name: string; type: string; price: string; note: string; code: string }) => void;
+  onSave: (draft: { name: string; type: string; price: string; note: string; code: string; hipfire: boolean }) => void;
   onDelete: () => void;
 }) {
   const [name, setName] = useState(item?.name || "");
   const [type, setType] = useState(item?.type || "other");
   const [price, setPrice] = useState(item?.price || "");
   const [note, setNote] = useState(item?.note || "");
+  const [hipfire, setHipfire] = useState(item?.hipfire === true);
   const [code, setCode] = useState(item?.code || "");
   const nameAtFocus = useRef(item?.name || "");
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -100,6 +101,13 @@ export function EditModal({
             <label htmlFor="editNote">备注</label>
             <input className="field" id="editNote" placeholder="可选" value={note} onChange={(event) => setNote(event.target.value)} />
           </div>
+          <div>
+            <label htmlFor="editHipfire">瞄准方式</label>
+            <select id="editHipfire" value={hipfire ? "hipfire" : "ads"} onChange={(event) => setHipfire(event.target.value === "hipfire")}>
+              <option value="ads">开镜</option>
+              <option value="hipfire">腰射</option>
+            </select>
+          </div>
         </div>
         <label htmlFor="editCode">改枪码</label>
         <textarea id="editCode" style={{ minHeight: 120 }} value={code} onChange={(event) => setCode(event.target.value)} />
@@ -110,7 +118,7 @@ export function EditModal({
           <button id="cancelEdit" type="button" onClick={onClose}>
             取消
           </button>
-          <button className="btn-primary" id="saveEdit" type="button" onClick={() => onSave({ name, type, price, note, code })}>
+          <button className="btn-primary" id="saveEdit" type="button" onClick={() => onSave({ name, type, price, note, code, hipfire })}>
             保存
           </button>
         </div>

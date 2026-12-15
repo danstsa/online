@@ -15,6 +15,7 @@ function asPlan(value: unknown): Plan | null {
     price: String(item.price || ""),
     note: String(item.note || ""),
     favorite: item.favorite === true,
+    ...(typeof item.hipfire === "boolean" ? { hipfire: item.hipfire } : {}),
     createdAt: Number(item.createdAt) || 0,
   };
 }

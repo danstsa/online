@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { rowsFrom } from "./backup";
 import { SEED_VERSION_KEY, STORAGE_KEY } from "./catalog";
-import { groupPlans } from "./filters";
+import { ensureVisible, filterPlans, groupPlans, isFiltering } from "./filters";
 import { parseBulk } from "./parse";
 import { addRows } from "./plans";
 import { displayPrice, normalizePrice } from "./prices";
@@ -240,4 +240,75 @@ test("parseBulk preserves trailing custom note and price on 烽火地带 lines",
   assert.equal(plain.length, 1);
   assert.equal(plain[0].name, "腾龙");
   assert.equal(plain[0].note, "");
+});
+
+test("hipfire detection preserves note text and enriches duplicate codes", () => {
+  const rows = parseBulk(
+    "M4A1突击步枪-烽火地带-6H1234567890ABCDEF12 35w 激光腰射\nAKM突击步枪-烽火地带-6H1234567890ABCDEF34 28w 稳压"
+  );
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].hipfire, true);
+  assert.equal(rows[0].note, "激光腰射");
+  assert.equal(rows[1].hipfire, false);
+
+  const existing: Plan[] = [
+    {
+      id: "p-dup",
+      name: "M4A1",
+      type: "ar",
+      code: "6H1234567890ABCDEF12",
+      price: "35w",
+      note: "旧备注",
+      favorite: false,
+      createdAt: 1,
+    },
+  ];
+  const merged = addRows(existing, [rows[0]], {});
+  assert.equal(merged.added, 0);
+  assert.equal(merged.changed, true);
+  assert.equal(merged.items[0].hipfire, true);
+});
+
+test("readPlans and restoreFromBackup auto-classify legacy hipfire notes without overriding explicit false", () => {
+  const store = memoryStore();
+  store.setItem(
+    STORAGE_KEY,
+    JSON.stringify([
+      { id: "legacy-hip", name: "MP5", type: "smg", code: "C1", price: "", note: "近战腰射", favorite: false, createdAt: 1 },
+      { id: "explicit-ads", name: "MP5", type: "smg", code: "C2", price: "", note: "腰射改回开镜", favorite: false, hipfire: false, createdAt: 2 },
+    ])
+  );
+  const plans = readPlans(store);
+  assert.equal(plans[0].hipfire, true);
+  assert.equal(plans[1].hipfire, false);
+
+  const backup: BackupFile = {
+    version: 1,
+    exportedAt: "2026-12-16T00:00:00Z",
+    items: [
+      { id: "b1", name: "Vector", type: "smg", code: "C3", price: "40w", note: "跑射腰射", favorite: true, createdAt: 1 },
+      { id: "b2", name: "Vector", type: "smg", code: "C4", price: "40w", note: "腰射转开镜", favorite: false, hipfire: false, createdAt: 2 },
+    ],
+    gunFavorites: {},
+    typeOverrides: {},
+  };
+  const restored = restoreFromBackup(backup, {});
+  assert.equal(restored.items[0].hipfire, true);
+  assert.equal(restored.items[1].hipfire, false);
+});
+
+test("filterPlans stacks hipfireOnly with other filters and ensureVisible exits hipfireOnly for non-hipfire targets", () => {
+  const items: Plan[] = [
+    { id: "1", name: "MP5", type: "smg", code: "C1", price: "25w", note: "激光腰射", favorite: true, hipfire: true, createdAt: 1 },
+    { id: "2", name: "MP5", type: "smg", code: "C2", price: "50w", note: "激光腰射", favorite: false, hipfire: true, createdAt: 2 },
+    { id: "3", name: "AKM", type: "ar", code: "C3", price: "25w", note: "架点开镜", favorite: true, hipfire: false, createdAt: 3 },
+  ];
+  const view = { category: "smg", query: "激光", favOnly: true, hipfireOnly: true, priceBand: "low" as const };
+  assert.equal(isFiltering(view), true);
+  const visible = filterPlans(items, view, {});
+  assert.deepEqual(visible.map((item) => item.id), ["1"]);
+
+  const revealed = ensureVisible([items[2]], { category: "all", query: "", favOnly: false, hipfireOnly: true, priceBand: "all" }, {});
+  assert.equal(revealed.view.hipfireOnly, false);
+  assert.ok(revealed.notes.includes("已退出只看腰射，以显示该方案"));
 });

@@ -25,16 +25,21 @@ export function readPlans(storage: KeyValueStore): Plan[] {
     if (!Array.isArray(parsed)) return [];
     return parsed
       .filter((item): item is Record<string, unknown> => !!item && typeof item === "object" && !Array.isArray(item))
-      .map((item) => ({
-        id: typeof item.id === "string" ? item.id : "",
-        name: typeof item.name === "string" ? item.name : "未识别",
-        type: typeof item.type === "string" ? item.type : "other",
-        code: typeof item.code === "string" ? item.code : "",
-        price: typeof item.price === "string" ? item.price : "",
-        note: typeof item.note === "string" ? item.note : "",
-        favorite: item.favorite === true,
-        createdAt: typeof item.createdAt === "number" && Number.isFinite(item.createdAt) ? item.createdAt : 0,
-      }));
+      .map((item) => {
+        const note = typeof item.note === "string" ? item.note : "";
+        const hipfire = typeof item.hipfire === "boolean" ? item.hipfire : note.includes("腰射") ? true : undefined;
+        return {
+          id: typeof item.id === "string" ? item.id : "",
+          name: typeof item.name === "string" ? item.name : "未识别",
+          type: typeof item.type === "string" ? item.type : "other",
+          code: typeof item.code === "string" ? item.code : "",
+          price: typeof item.price === "string" ? item.price : "",
+          note,
+          favorite: item.favorite === true,
+          ...(hipfire !== undefined ? { hipfire } : {}),
+          createdAt: typeof item.createdAt === "number" && Number.isFinite(item.createdAt) ? item.createdAt : 0,
+        };
+      });
   } catch {
     return [];
   }

@@ -331,13 +331,18 @@ export function parseBulk(text: string): ParsedRow[] {
     try {
       const data = JSON.parse(cleaned);
       const arr = Array.isArray(data) ? data : data.items || [];
-      return arr.map((r: ParsedRow) => ({
-        name: r.name || "未识别",
-        type: r.type || (findWeapon(r.name || "") || {}).type || "other",
-        code: r.code || "",
-        price: normalizePrice(r.price || ""),
-        note: r.note || "",
-      }));
+      return arr.map((r: ParsedRow) => {
+        const note = r.note || "";
+        const hipfire = typeof r.hipfire === "boolean" ? r.hipfire : note.includes("腰射");
+        return {
+          name: r.name || "未识别",
+          type: r.type || (findWeapon(r.name || "") || {}).type || "other",
+          code: r.code || "",
+          price: normalizePrice(r.price || ""),
+          note,
+          hipfire,
+        };
+      });
     } catch {
       /* fall through to line parser */
     }
@@ -348,15 +353,17 @@ export function parseBulk(text: string): ParsedRow[] {
   let lastEntry: ParsedRow | null = null;
   let pendingNote = "";
 
-  const pushEntry = (row: ParsedRow | null) => {
+  const pushEntry = (row: ParsedRow | null, rawLine = "") => {
     if (!row || !row.code || isSeparator(row.code)) return;
+    const note = row.note || "";
     const item: ParsedRow = {
       name: row.name || "未识别",
       type: row.type || "other",
       code: row.code,
       price: normalizePrice(row.price || ""),
-      note: row.note || "",
+      note,
       ownGun: row.ownGun === true,
+      hipfire: row.hipfire === true || rawLine.includes("腰射") || note.includes("腰射"),
     };
     entries.push(item);
     lastEntry = item;
@@ -375,6 +382,7 @@ export function parseBulk(text: string): ParsedRow[] {
     note = note.trim();
     if (!note || isSeparator(note)) return;
     lastEntry.note = joinNoteParts(lastEntry.note, note);
+    if (note.includes("腰射")) lastEntry.hipfire = true;
   };
 
   const rawLines = cleaned.split("\n");
@@ -389,7 +397,7 @@ export function parseBulk(text: string): ParsedRow[] {
         zoneLine.note = joinNoteParts(pendingNote, zoneLine.note);
         pendingNote = "";
       }
-      pushEntry(zoneLine);
+      pushEntry(zoneLine, line);
       continue;
     }
 
@@ -406,7 +414,7 @@ export function parseBulk(text: string): ParsedRow[] {
         plan.note = joinNoteParts(pendingNote, plan.note);
         pendingNote = "";
       }
-      pushEntry(plan);
+      pushEntry(plan, line);
       continue;
     }
 

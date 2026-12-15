@@ -21,13 +21,16 @@ export function restoreFromBackup(
         (r.code === undefined || r.code === null || typeof r.code === "string") &&
         (r.note === undefined || r.note === null || typeof r.note === "string") &&
         (r.id === undefined || r.id === null || typeof r.id === "string") &&
-        (r.price === undefined || r.price === null || typeof r.price === "string" || typeof r.price === "number")
+        (r.price === undefined || r.price === null || typeof r.price === "string" || typeof r.price === "number") &&
+        (r.hipfire === undefined || r.hipfire === null || typeof r.hipfire === "boolean")
       );
     })
     .map((row) => {
       const known = dictionaryWeapon(row.name || "");
       const name = known ? known.name : String(row.name || "").trim() || "未识别";
       const code = String(row.code || "").trim();
+      const note = String(row.note || "").trim();
+      const hipfire = typeof row.hipfire === "boolean" ? row.hipfire : note.includes("腰射") ? true : undefined;
       let id = row.id ? String(row.id) : makeId();
       while (seenIds.has(id)) id = makeId();
       seenIds.add(id);
@@ -37,8 +40,9 @@ export function restoreFromBackup(
         type: keptType(row.type || "", name, code, tableForKept),
         code,
         price: normalizePrice(row.price ?? ""),
-        note: String(row.note || "").trim(),
+        note,
         favorite: row.favorite === true,
+        ...(hipfire !== undefined ? { hipfire } : {}),
         createdAt: typeof row.createdAt === "number" && Number.isFinite(row.createdAt) ? row.createdAt : now(),
       };
     });

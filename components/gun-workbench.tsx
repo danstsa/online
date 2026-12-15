@@ -93,6 +93,7 @@ export function GunWorkbench() {
   const [query, setQuery] = useState("");
   const [queryInput, setQueryInput] = useState("");
   const [favOnly, setFavOnly] = useState(false);
+  const [hipfireOnly, setHipfireOnly] = useState(false);
   const [priceBand, setPriceBand] = useState<PriceBand>("all");
   const [trashOpen, setTrashOpen] = useState(false);
   const [stale, setStale] = useState(false);
@@ -109,7 +110,7 @@ export function GunWorkbench() {
   const [collapsedGuns, setCollapsedGuns] = useState<Record<string, boolean>>({});
   const [showTop, setShowTop] = useState(false);
 
-  const viewRef = useRef<ViewState>({ category, query, favOnly, priceBand });
+  const viewRef = useRef<ViewState>({ category, query, favOnly, hipfireOnly, priceBand });
   const hoverRef = useRef<string | null>(null);
   const trashOpenRef = useRef(false);
   const askDeleteRef = useRef<(id: string) => void>(() => {});
@@ -163,6 +164,7 @@ export function GunWorkbench() {
     setQuery(result.view.query);
     setQueryInput(result.view.query);
     setFavOnly(result.view.favOnly);
+    setHipfireOnly(result.view.hipfireOnly === true);
     setPriceBand(result.view.priceBand);
     viewRef.current = result.view;
     setHighlight(ids);
@@ -480,12 +482,13 @@ export function GunWorkbench() {
     else update();
   }, [withQuiet]);
 
-  const saveEdit = (draft: { name: string; type: string; price: string; note: string; code: string }) => {
+  const saveEdit = (draft: { name: string; type: string; price: string; note: string; code: string; hipfire: boolean }) => {
     const name = draft.name.trim();
     const type = draft.type;
     const code = draft.code.trim();
     const price = normalizePrice(draft.price);
     const note = draft.note.trim();
+    const hipfire = draft.hipfire;
     if (!name) return showToast("请填写枪名");
     if (!type || !TYPE_NAME[type] || type === "all") return showToast("请选择枪械种类");
     const current = itemsRef.current.find((item) => item.id === editingId);
@@ -493,13 +496,14 @@ export function GunWorkbench() {
     const prevName = current.name;
     const prevType = current.type;
     const prevPrice = current.price || "";
-    const renamed = itemsRef.current.map((item) => (item.id === current.id ? { ...item, name, code, price, note } : item));
+    const prevHipfire = current.hipfire === true;
+    const renamed = itemsRef.current.map((item) => (item.id === current.id ? { ...item, name, code, price, note, hipfire } : item));
     const remembered = rememberType(name, type, renamed, typeRef.current);
     if (!commitItems(remembered.items)) return;
     const typeOk = persistTypes(remembered.typeOverrides);
     setEditingId(null);
     if (!typeOk) return;
-    if (prevName !== name || prevType !== type || prevPrice !== price) {
+    if (prevName !== name || prevType !== type || prevPrice !== price || prevHipfire !== hipfire) {
       const notes = reveal([current.id]);
       showToast(notes.length ? `已保存。${notes.join("。")}` : `已将「${name}」记为${TYPE_NAME[type]}，后续同名会沿用`);
     } else {
@@ -629,7 +633,7 @@ export function GunWorkbench() {
       showToast,
       removeIds,
     };
-    viewRef.current = { category, query, favOnly, priceBand };
+    viewRef.current = { category, query, favOnly, hipfireOnly, priceBand };
     if (stale) staleRef.current = true;
     unsavedRef.current = unsaved;
     menuRef.current = menuOpen;
@@ -749,10 +753,10 @@ export function GunWorkbench() {
     };
   }, [highlight]);
 
-  const view: ViewState = { category, query, favOnly, priceBand };
+  const view: ViewState = { category, query, favOnly, hipfireOnly, priceBand };
   const visible = useMemo(
-    () => filterPlans(items, { category, query, favOnly, priceBand }, gunFavs),
-    [items, category, query, favOnly, priceBand, gunFavs]
+    () => filterPlans(items, { category, query, favOnly, hipfireOnly, priceBand }, gunFavs),
+    [items, category, query, favOnly, hipfireOnly, priceBand, gunFavs]
   );
   const groups = useMemo(() => groupPlans(visible, gunFavs), [visible, gunFavs]);
   const counts = useMemo(() => categoryCounts(items), [items]);
@@ -892,12 +896,17 @@ export function GunWorkbench() {
         <main ref={mainRef}>
           <FilterToolbar
             favOnly={favOnly}
+            hipfireOnly={hipfireOnly}
             priceBand={priceBand}
             filtering={filtering}
             status={trashOpen ? "删除的方案保留 7 天。彻底删除和清空后不能恢复。" : statusText(items, visible, view)}
             onView={(fav) => {
               setTrashOpen(false);
               setFavOnly(fav);
+            }}
+            onToggleHipfire={() => {
+              setTrashOpen(false);
+              setHipfireOnly((current) => !current);
             }}
             onPrice={(band) => {
               setTrashOpen(false);
@@ -909,6 +918,7 @@ export function GunWorkbench() {
               setQuery("");
               setQueryInput("");
               setFavOnly(false);
+              setHipfireOnly(false);
               setPriceBand("all");
               window.clearTimeout(searchTimer.current);
             }}
