@@ -29,10 +29,18 @@ Before the final response, run one reporting pass. If candidates remain, from th
 
 <!-- END:nextjs-agent-feedback -->
 
+## 开发工作流铁律
+
+- **先审批后写代码（扣 `1` 铁律）**：任何修 bug、改代码、调样式或改资源文件的需求（包括后续微调、顺手优化，或用户口头说“改一下 / 按你想法做”），一律先说明问题原因、涉及文件与修改方案；**在收到用户明确回复 `1` 之前，严禁生成、编辑或写入任何代码/文件**。
+- **最小改动边界（禁改不禁言）**：严格只改当前需求范围内的代码，不擅自重构无关模块、升级依赖或新增未要求的抽象；若在相邻代码中发现隐患，仅在方案末尾用一句话提示，不直接改动。
+- **2 次失败熔断**：同一报错或思路连续失败 2 次时立即停手，列出卡点与备选方案交由用户决定，禁止盲目试错。
+- **阶段汇报与视觉核对**：每完成一个独立模块或连续 3–4 步工具操作先简短汇报当前进度与卡点；收到截图或录屏时，必须直接对照对应组件与 CSS 样式逐项核查。
+- **主观视觉反馈校准**：收到“半透明”“调亮”等主观视觉反馈时，按整体对比度、通透度与构图比例统一校准，不机械套用字面数字。
+
 ## 站点版本号约定（`site.coreVersion`）
 
-- 首页右上角 `KineticCore` 角标第一行显示 `KINETIC ENGINE // CORE <coreVersion> · <commitSha>`，其中 `coreVersion` 维护在 `lib/site-content.ts` 的 `site.coreVersion`（当前基线为 `v1.0`），`<commitSha>` 由 `next.config.ts` 在构建时自动读取 `VERCEL_GIT_COMMIT_SHA` 或 `git rev-parse --short HEAD` 注入，无需手动修改。
+- 首页右上角 `KineticCore` 角标第一行显示 `KINETIC ENGINE // CORE <coreVersion> · <commitSha>`，其中 `coreVersion` 维护在 `lib/site-content.ts` 的 `site.coreVersion`，`<commitSha>` 由 `next.config.ts` 在构建时自动读取 `VERCEL_GIT_COMMIT_SHA` 或 `git rev-parse --short HEAD` 注入，无需手动修改。
 - 第二行状态文案（`GRAVITATIONAL RESONANCE: ACTIVE` / `RESONANCE PULSE: OVERDRIVE`）保持不变。
-- 每次代码改动后按以下规则递增 `site.coreVersion`：
-  - **小改（`+0.1`，如 `v1.0` → `v1.1`，`v1.9` → `v1.10`）**：修复 bug、调整样式或动画细节、修改文案/链接、性能优化、骨架屏或现有工具内部微调（页面整体骨架未变）。
-  - **大改（整数位递增并归零，如 `v1.x` → `v2.0`）**：整站或核心页面视觉大改版、工具箱新增独立完整的新工具模块、或底层存储/数据结构重构。
+- **仅在实际发布 / 推送时递增**：本地未推送的反复调试与微调不涨版本号；修改前先核对 `origin/main` 线上基线，每次实际推送上线只递增一次：
+  - **小改（`+0.1`，如 `v2.5` → `v2.6`，`v2.9` → `v2.10`）**：修复 bug、调整样式或动画细节、修改文案/链接、性能优化、骨架屏或现有工具内部微调（页面整体骨架未变）。
+  - **大改（整数位递增并归零，如 `v2.x` → `v3.0`）**：整站或核心页面视觉大改版、工具箱新增独立完整的新工具模块、或底层存储/数据结构重构。
