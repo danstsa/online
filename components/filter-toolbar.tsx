@@ -38,7 +38,7 @@ export function FilterToolbar({
   return (
     <div className="toolbar">
       <div className="view-switch" id="viewSwitch">
-        <button type="button" data-view="all" className={!favOnly && !trashOpen ? "active" : ""} onClick={() => onView(false)}>
+        <button type="button" data-view="all" className={!filtering && !trashOpen ? "active" : ""} onClick={onClear}>
           全部
         </button>
         <button type="button" data-view="fav" className={favOnly && !trashOpen ? "active" : ""} onClick={() => onView(!favOnly)}>
@@ -70,9 +70,6 @@ export function FilterToolbar({
           回收站{trashCount ? ` ${trashCount}` : ""}
         </button>
       </div>
-      <button type="button" id="clearFilters" hidden={!filtering} onClick={onClear}>
-        清除筛选
-      </button>
       <div className="hint" id="status">
         {status}
       </div>

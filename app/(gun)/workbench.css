@@ -531,8 +531,7 @@ body:has(.app),
 }
 .view-switch, .price-switch { display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
 .view-switch button,
-.price-switch button,
-#clearFilters {
+.price-switch button {
   height: 32px;
   padding: 0 13px;
   border-radius: 999px;
